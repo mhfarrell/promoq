@@ -1,0 +1,87 @@
+# In-cluster Postgres for local trials only; production would use a managed database (see README).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: promoq-db
+  namespace: promoq
+  labels:
+    app.kubernetes.io/name: promoq-db
+    app.kubernetes.io/part-of: promoq
+spec:
+  serviceName: promoq-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: promoq-db
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: promoq-db
+        app.kubernetes.io/part-of: promoq
+    spec:
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:pg17
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: promoq-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: promoq-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: promoq-secrets
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: promoq-db
+  namespace: promoq
+  labels:
+    app.kubernetes.io/name: promoq-db
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: promoq-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

@@ -8,7 +8,86 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 - `Prep/` is public ideation material. `Private/` (gitignored) holds the brief, recruiter email, job ad and brief breakdown; never commit those or any third-party contact details.
 - Demo content must be licensed for LLM use (Gray's 1918 or Wikipedia; not OpenStax).
 
+## Branching
+- `main`: stable, **Matt only**. Claude Code never commits, pushes or merges to `main`.
+- `dev`: the integration branch. Claude Code never pushes to it directly; changes arrive by PR.
+- Work on a feature branch from `dev` (`git switch dev && git pull && git switch -c <type>/<short-name>`), push it, and open the PR with `gh pr create --base dev`.
+- Claude Code may merge a PR into `dev` once a fresh review has passed. Matt merges `dev` into `main`.
+
+### Guards are a soft gate, not a hard one
+Matt's decision (8 Dec 2026): for a small project, client-side guards plus GitHub branch protection are enough. The risks are accepted knowingly:
+
+| Layer | What it does | Hard or soft |
+|---|---|---|
+| GitHub branch protection on `main` and `dev` | Requires a PR and a passing `secret-scan` check; no force pushes or deletions; applies to admins | **Hard** for direct and force pushes. **Not** for merges: 0 approvals are required, and Claude Code uses Matt's login |
+| CI `secret-scan` on every PR | Scans the PR's changes, wherever they came from | **Hard** for merging (required check), within what its patterns recognise |
+| `.githooks/pre-commit`, `.githooks/pre-push` | No AI commits on `main`, no AI pushes to `main` or `dev`, secret scan | Soft: runs on the agent's own machine and trusts the `CLAUDECODE` marker |
+| `commit-guard`, `branch-guard` (Claude Code hooks) | Block `--no-verify`, hook-path and marker tampering, merges outside `dev`, API merges and re-targeting | Soft: pattern matching on command text |
+
+**Why the guards are soft:**
+- **One identity.** Claude Code acts with Matt's GitHub credentials, so GitHub can't tell an AI merge from Matt's. Anything the client-side guards miss, GitHub allows, including a merge into `main`.
+- **Pattern matching can't be complete.** A shell offers endless equivalent spellings: scripts written to a file and run, aliases, variables, abbreviations, other tools. Three independent reviews each found new bypasses.
+- **The guards run where the agent runs.** The hook scripts and `.githooks/` live in the working tree, which Claude Code can edit; the `CLAUDECODE` marker is self-reported.
+- **They catch mistakes, not intent.** They stop an agent drifting onto `main` or skipping a check by habit. They wouldn't stop an agent set on getting round them.
+- **A guard that can't start fails open.** The guards block on their own internal errors. But if Node can't load a guard at all (for example a bad path or a syntax error), Claude Code treats the hook as failed and runs the command.
+
+**Known gaps, accepted rather than chased** (from four rounds of independent review): commands written to a script file and then run; shell aliases and functions; variables holding command names; tools other than `git` and `gh` that talk to GitHub; editing the guard scripts or `.githooks/` themselves.
+
+**Tests:** `node --test .claude/hooks/tests/guards.test.mjs .claude/hooks/tests/git-hooks.test.mjs` (also run in CI). Add a case for every bypass or false positive found.
+
+**What a hard gate would need:** a separate GitHub identity for Claude Code (a bot account with write access), plus a ruleset that lets only Matt update `main`. GitHub would then refuse the merge whatever command was used.
+
+**Rule for Claude Code:** treat every guard as a hard rule even though it's enforced softly. Never look for a way round one; if a guard blocks legitimate work, stop and ask Matt.
+
+## Tech stack
+| Layer | Choice | Conventions |
+|---|---|---|
+| Backend | C# on current LTS .NET, ASP.NET Core | nullable on, async with `CancellationToken`, ProblemDetails errors, secrets via user-secrets / env vars |
+| UI | Blazor | components in `Components/`, code-behind `*.razor.cs` when logic grows, no secrets or prompts in client code |
+| Styling | Tailwind CSS | utility classes in markup; built by the Tailwind CLI as part of the build, output not hand-edited |
+| Data | PostgreSQL + Entity Framework Core (Npgsql) | code-first migrations, one migration per schema change, never edit an applied migration |
+| Unit / integration tests | xUnit + FluentAssertions + Moq | LLM provider always mocked; integration tests use `WebApplicationFactory` and a real Postgres (Testcontainers) |
+| End-to-end tests | Playwright for .NET on NUnit | main user journeys only; NUnit because Playwright ships first-party NUnit fixtures |
+| API tests | Postman collection, run in CI with Newman | collection and environment files in `tests/api/`, no secrets in them |
+| Delivery | Docker + Compose (how it runs), GitHub Actions | `deploy/docker/Dockerfile`, `compose.yaml`; CI: build, test, lint, secret scan, image build; deploy must stay zero-cost |
+| Kubernetes | Skeleton only in `deploy/k8s/` | validated in CI (kustomize + kubeconform), never deployed; always pass `--context kind-promoq`, never the default kube context |
+
+Disclosed non-Claude tools: Postman/Newman (API tests). Add any others here as they're used.
+
+Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Open: where the Docker image is hosted for the live URL (free tier).
+
 ## Layout
-- `src/`, `tests/`: application and tests
+- `src/ProMoq.Web/`: the one application project (Blazor Interactive Server; serves UI and API). Keep it a single project; split only with a recorded reason
+- `tests/`: `*.UnitTests` and `*.IntegrationTests` (xUnit), `*.E2ETests` (Playwright + NUnit), `api/` (Postman)
+- `deploy/`: Dockerfiles, Kubernetes manifests; `.github/workflows/`: CI/CD
 - `.claude/`: project agents, skills, hooks (`settings.json` wires hooks)
 - `docs/spec/`: specs and plans; `docs/playbooks/`: reusable team workflows; `docs/evidence/`: interview evidence
+- `.githooks/`: git hooks (pre-commit secret scan)
+
+## Agent team (`.claude/agents/`)
+| Agent | Use for | Model |
+|---|---|---|
+| `team-lead` | planning, architecture, splitting work, final say on deep reviews | opus medium (xhigh in deep-review) |
+| `ui-developer` | pages, components, styling, accessibility | opus medium |
+| `dotnet-developer` | C# APIs, services, data access, background jobs | opus medium |
+| `fullstack-developer` | cross-layer features, CI/CD, Docker, hosting | opus medium |
+| `tester` | unit, integration and e2e tests; test review | opus medium |
+| `researcher` | docs, library and licence lookups (read-only) | sonnet |
+| `senior-contrarian` | challenging plans and review findings (read-only) | opus xhigh |
+
+Delegate by area; keep briefs short and ask for short reports. Never route work to non-Claude models.
+
+## Reviews (`.claude/skills/`)
+**Independent review rule:** work is never validated in the context window that produced it.
+- Reviewers are fresh agents (never `fork`). Brief them only with the target, the diff command, a neutral one-line purpose taken from the PR or commit message, and the findings format. Don't include the author's reasoning, design rationale or what was already checked.
+- The author reports findings verbatim and doesn't dismiss them. Disagreements go to a fresh `senior-contrarian` or to Matt.
+- A fix to review findings is re-checked by another fresh review, not by the author's own tests.
+- The advisor sees the author's transcript, so it doesn't count as an independent review.
+
+- `/specialist-review [target]`: one area specialist; for single commits and small diffs.
+- `/deep-review [target]`: UI, .NET, tester and full-stack in parallel (several for large changes, max 6), then the senior contrarian, then the team lead decides. Writes `docs/evidence/reviews/`.
+
+## Hooks (`.claude/settings.json`)
+- **Secret check:** `.githooks/pre-commit` runs `.claude/hooks/secret-scan.mjs` on staged changes, and CI (`ci.yml`) runs it on every PR as a backstop. Session start enables the git hook (`core.hooksPath`); `commit-guard` blocks `--no-verify` and any change to `core.hooksPath`. Never bypass it; fix what it reports.
+- **Branch protection:** see Branching above. Session start warns when the current branch is `main`.
+- **Progress backup:** on Stop, PreCompact and SessionEnd (including `/clear`), pending work (uncommitted changes or unpushed commits) is saved to `.claude/progress/latest.md` (gitignored). Session start reloads it; confirm with the user before continuing from it.
