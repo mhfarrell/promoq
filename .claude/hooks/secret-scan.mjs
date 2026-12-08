@@ -24,7 +24,7 @@ const RULES = [
   ['Private key block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ['JWT', /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/],
   ['Azure storage key', /AccountKey=[A-Za-z0-9+/=]{40,}/],
-  ['Connection string password', /\b(Password|Pwd)\s*=\s*(?!\{|\$|<)[^;"'\s]{4,}/i],
+  ['Connection string password', /\b(Password|Pwd)=(?![{$<])[^;"'\s]{4,}(;|["'])/i],
   ['Hard-coded credential', /\b(api[_-]?key|secret|client[_-]?secret|passw(or)?d|access[_-]?token|auth[_-]?token)["']?\s*[:=]\s*["'](?!\$\{|<|your|changeme|example|xxx|placeholder)[^"'\s]{12,}["']/i],
   ['UK mobile number', /(?<!\d)(\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}(?!\d)/],
 ];
