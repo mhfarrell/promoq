@@ -18,11 +18,12 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 | Unit / integration tests | xUnit + FluentAssertions + Moq | LLM provider always mocked; integration tests use `WebApplicationFactory` and a real Postgres (Testcontainers) |
 | End-to-end tests | Playwright for .NET on NUnit | main user journeys only; NUnit because Playwright ships first-party NUnit fixtures |
 | API tests | Postman collection, run in CI with Newman | collection and environment files in `tests/api/`, no secrets in them |
-| Delivery | Docker, Kubernetes manifests, GitHub Actions | CI: build, test, lint, secret scan, image build; deploy must stay zero-cost |
+| Delivery | Docker + Compose (how it runs), GitHub Actions | `deploy/docker/Dockerfile`, `compose.yaml`; CI: build, test, lint, secret scan, image build; deploy must stay zero-cost |
+| Kubernetes | Skeleton only in `deploy/k8s/` | validated in CI (kustomize + kubeconform), never deployed; always pass `--context kind-promoq`, never the default kube context |
 
 Disclosed non-Claude tools: Postman/Newman (API tests). Add any others here as they're used.
 
-Open decisions: Blazor render mode (Interactive Server vs WebAssembly vs Auto); where Kubernetes runs at zero cost (local kind/k3d cluster vs a free cloud tier).
+Open decisions: Blazor render mode (Interactive Server assumed: one `src/ProMoq.Web` project serving UI and API); where the Docker image is hosted for the live URL (free tier).
 
 ## Layout
 - `src/`: application projects (API, Blazor UI, domain, data)

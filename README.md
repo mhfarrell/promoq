@@ -4,8 +4,17 @@ Generate mock multiple-choice exams from your own study material.
 
 See `docs/spec/PROMOQ.md` for the spec.
 
-## Setup
-_TBD: one-command setup and live URL._
+## Run it
+Requires Docker.
+
+```sh
+cp .env.example .env        # then set POSTGRES_PASSWORD
+docker compose up --build   # app at http://localhost:8080
+```
+
+The default `LLM_PROVIDER=Fake` serves canned questions, so it runs at zero cost with no API key.
+
+_The live URL will be added here once deployed._
 
 ## Technology
 
@@ -19,9 +28,9 @@ _TBD: one-command setup and live URL._
 | Unit and integration tests | xUnit, FluentAssertions, Moq | The LLM is always mocked, so tests are deterministic and free; integration tests run against a real Postgres in a container |
 | End-to-end tests | Playwright for .NET (NUnit) | Drives the real UI through the main journeys: upload, choose an exam, sit a mock, see results |
 | API tests | Postman collection, run by Newman | Contract and smoke checks against a running API, including the deployed one |
-| Containers | Docker | The same image runs locally, in CI and in deployment |
-| Orchestration | Kubernetes | Declarative deployment with health probes and config kept out of the image |
-| CI/CD | GitHub Actions | Build, test, secret scan and image build on every pull request |
+| Containers | Docker and Docker Compose | **How ProMoq runs.** The same image runs locally, in CI and when deployed; Compose adds Postgres (with pgvector) for one-command setup |
+| Orchestration | Kubernetes (skeleton only) | Manifests in `deploy/k8s/` show the path to Kubernetes and are validated in CI, but aren't deployed. One container and a database don't need an orchestrator, and hosted Kubernetes isn't free. See `deploy/k8s/README.md` |
+| CI/CD | GitHub Actions | Build, test, secret scan and image build on every pull request; Compose and Kubernetes config validated on change |
 
 ### How it was built
 Built with Claude Code as the primary tool, using Claude models only. The project's agent team, review skills and hooks are in `.claude/`, and the working rules are in `CLAUDE.md`.

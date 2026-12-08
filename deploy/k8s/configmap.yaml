@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: promoq-config
+  namespace: promoq
+data:
+  ASPNETCORE_ENVIRONMENT: Production
+  Llm__Provider: Fake
+  POSTGRES_DB: promoq
+  POSTGRES_USER: promoq
