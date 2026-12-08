@@ -23,10 +23,10 @@ Classify each changed file, then weight by changed lines:
 
 | Area | Files | Agent |
 |---|---|---|
-| UI | `*.razor`, `*.cshtml`, `*.html`, `*.css`, `*.scss`, `*.ts(x)`, `*.js(x)`, `wwwroot/`, `Components/`, `Pages/` | `ui-developer` |
-| .NET | `*.cs`, `*.csproj`, `*.sln(x)`, `appsettings*.json`, `Program.cs` (excluding test projects) | `dotnet-developer` |
-| Tests | `tests/`, `*Tests*/`, `*.test.*`, `*.spec.*` | `tester` |
-| Other | CI, Docker, infra, scripts, `.claude/`, docs | `fullstack-developer` |
+| UI | `*.razor`, `*.razor.cs`, `*.razor.css`, `*.html`, `*.css`, `tailwind.config.*`, `wwwroot/`, `Components/`, `Pages/` | `ui-developer` |
+| .NET | `*.cs` (not `*.razor.cs`), `*.csproj`, `*.sln(x)`, `appsettings*.json`, `Migrations/` (excluding test projects) | `dotnet-developer` |
+| Tests | `tests/` (xUnit, Playwright NUnit, `tests/api/` Postman collections), `*Tests*/` | `tester` |
+| Other | `deploy/` (Dockerfiles, Kubernetes), `.github/workflows/`, scripts, `.claude/`, docs | `fullstack-developer` |
 
 If one area has at least 70% of the changed lines, use its agent. Otherwise use `fullstack-developer`. Tell the user which reviewer you picked and why in one line.
 

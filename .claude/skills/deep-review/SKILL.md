@@ -17,9 +17,9 @@ From `$ARGUMENTS`:
 - a commit SHA: `git show <sha>`
 
 Run the same range with `--numstat` and classify files:
-- **UI**: `*.razor`, `*.cshtml`, `*.html`, `*.css`, `*.scss`, `*.ts(x)`, `*.js(x)`, `wwwroot/`, `Components/`, `Pages/`
-- **Tests**: `tests/`, `*Tests*/`, `*.test.*`, `*.spec.*`
-- **Rest**: everything else (backend, config, CI, infra, docs)
+- **UI**: `*.razor`, `*.razor.cs`, `*.razor.css`, `*.html`, `*.css`, `tailwind.config.*`, `wwwroot/`, `Components/`, `Pages/`
+- **Tests**: `tests/` (xUnit, Playwright NUnit, `tests/api/` Postman collections), `*Tests*/`
+- **Rest**: everything else (C# backend, EF Core migrations, `deploy/` Docker and Kubernetes, `.github/workflows/`, docs)
 
 If the diff is empty, stop and say so.
 

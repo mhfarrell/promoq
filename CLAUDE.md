@@ -8,8 +8,26 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 - `Prep/` is public ideation material. `Private/` (gitignored) holds the brief, recruiter email, job ad and brief breakdown; never commit those or any third-party contact details.
 - Demo content must be licensed for LLM use (Gray's 1918 or Wikipedia; not OpenStax).
 
+## Tech stack
+| Layer | Choice | Conventions |
+|---|---|---|
+| Backend | C# on current LTS .NET, ASP.NET Core | nullable on, async with `CancellationToken`, ProblemDetails errors, secrets via user-secrets / env vars |
+| UI | Blazor | components in `Components/`, code-behind `*.razor.cs` when logic grows, no secrets or prompts in client code |
+| Styling | Tailwind CSS | utility classes in markup; built by the Tailwind CLI as part of the build, output not hand-edited |
+| Data | PostgreSQL + Entity Framework Core (Npgsql) | code-first migrations, one migration per schema change, never edit an applied migration |
+| Unit / integration tests | xUnit + FluentAssertions + Moq | LLM provider always mocked; integration tests use `WebApplicationFactory` and a real Postgres (Testcontainers) |
+| End-to-end tests | Playwright for .NET on NUnit | main user journeys only; NUnit because Playwright ships first-party NUnit fixtures |
+| API tests | Postman collection, run in CI with Newman | collection and environment files in `tests/api/`, no secrets in them |
+| Delivery | Docker, Kubernetes manifests, GitHub Actions | CI: build, test, lint, secret scan, image build; deploy must stay zero-cost |
+
+Disclosed non-Claude tools: Postman/Newman (API tests). Add any others here as they're used.
+
+Open decisions: Blazor render mode (Interactive Server vs WebAssembly vs Auto); where Kubernetes runs at zero cost (local kind/k3d cluster vs a free cloud tier).
+
 ## Layout
-- `src/`, `tests/`: application and tests
+- `src/`: application projects (API, Blazor UI, domain, data)
+- `tests/`: `*.UnitTests` and `*.IntegrationTests` (xUnit), `*.E2ETests` (Playwright + NUnit), `api/` (Postman)
+- `deploy/`: Dockerfiles, Kubernetes manifests; `.github/workflows/`: CI/CD
 - `.claude/`: project agents, skills, hooks (`settings.json` wires hooks)
 - `docs/spec/`: specs and plans; `docs/playbooks/`: reusable team workflows; `docs/evidence/`: interview evidence
 - `.githooks/`: git hooks (pre-commit secret scan)

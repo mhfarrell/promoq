@@ -7,8 +7,29 @@ See `docs/spec/PROMOQ.md` for the spec.
 ## Setup
 _TBD: one-command setup and live URL._
 
+## Technology
+
+| Area | Technology | Why |
+|---|---|---|
+| Backend | C# / ASP.NET Core (current LTS .NET) | Typed, fast and well supported. Keeps the LLM provider and API keys server-side |
+| UI | Blazor | One language (C#) across the stack; components share models with the API |
+| Styling | Tailwind CSS | Utility classes keep styling next to the markup; built by the Tailwind CLI |
+| Database | PostgreSQL | Free and open source; strong JSON support for exam structures and generated questions |
+| Data access | Entity Framework Core (Npgsql) | Code-first migrations give a versioned, reviewable schema |
+| Unit and integration tests | xUnit, FluentAssertions, Moq | The LLM is always mocked, so tests are deterministic and free; integration tests run against a real Postgres in a container |
+| End-to-end tests | Playwright for .NET (NUnit) | Drives the real UI through the main journeys: upload, choose an exam, sit a mock, see results |
+| API tests | Postman collection, run by Newman | Contract and smoke checks against a running API, including the deployed one |
+| Containers | Docker | The same image runs locally, in CI and in deployment |
+| Orchestration | Kubernetes | Declarative deployment with health probes and config kept out of the image |
+| CI/CD | GitHub Actions | Build, test, secret scan and image build on every pull request |
+
+### How it was built
+Built with Claude Code as the primary tool, using Claude models only. The project's agent team, review skills and hooks are in `.claude/`, and the working rules are in `CLAUDE.md`.
+
+Other tools used alongside Claude Code: Postman/Newman (API tests).
+
 ### Contributor setup
-Requires Node.js (used by the git and Claude Code hooks).
+Requires the .NET SDK, Docker and Node.js (for the Tailwind CLI and the git hooks).
 
 ```sh
 git config core.hooksPath .githooks   # enables the pre-commit secret scan
