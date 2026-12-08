@@ -82,19 +82,24 @@ The review also confirmed that the Kubernetes manifests are sound, no private ma
 | Sanity review of PR #1 | `fullstack-developer` subagent, Opus medium | Fresh eyes not anchored on Claude's own view; cheapest reviewer that covers config, hooks and deployment |
 
 ## Token usage
-Totalled from the session transcripts. Each API request's `usage` was counted once. 1h 32m elapsed.
+From `/cost` at the end of the session: **1h 35m elapsed, 16m 43s of API time**, 1,184 lines added and 35 removed (config, scripts and docs; no application code yet).
 
-| Model | What it did | Requests | Input | Output | Cache read | Cache write | Cache hit |
-|---|---|---|---|---|---|---|---|
-| `claude-opus-5-5` (main) | Orchestration, all setup work, this log | 68 | 162 | 83.5k | 6.85M | 162k | 97.7% |
-| `claude-opus-5-5` (subagent) | `fullstack-developer` sanity review | 9 | 18 | 14.8k | 468k | 76k | 86.0% |
-| Advisor (stronger reviewer model) | 1 pre-completion review | 1 | not in the transcript | | | | |
+| Model | What it did | Input | Output | Cache read | Cache write |
+|---|---|---|---|---|---|
+| `claude-opus-5-5` | Main session (orchestration, all setup work, this log) plus the `fullstack-developer` review subagent | 1.8k | 102.2k | 8.2M | 244.7k |
+| `claude-fable-5-2` | 1 advisor review before declaring the hooks work done | 92.9k | 6.3k | 0 | 0 |
+| `claude-haiku-5-5` | Claude Code's own background calls (no Haiku work was delegated) | 4.7k | 448 | 0 | 0 |
+
+Main-session prompt cache: 70 requests, 98% of input tokens from cache, no misses.
+
+From the transcripts, the Opus figures split roughly as: **main session** 83.5k output, 6.85M cache read and 162k cache write; **review subagent** (9 requests) 14.8k output, 468k cache read and 76k cache write.
 
 **What the numbers teach:**
-- **Context discipline held again.** 97.7% of the main session's input came from the prompt cache, compared with 98% in the ideation session.
+- **Context discipline held again.** 98% of the main session's input came from the prompt cache with no misses, the same as the ideation session.
+- **The advisor doesn't use the cache.** One call resent the whole transcript (92.9k input tokens). That's worth it before calling work done (it caught 3 issues), but not as a routine check.
 - **The review was cheap for what it found.** About 15k output tokens and 2m 23s produced 3 real medium-severity findings. A full `deep-review` (up to 8 agents, two of them at xhigh effort) would have cost several times more; it's worth saving for application code.
 - **Output is the cost to watch:** 83.5k output tokens for about 30 small files is mostly config and documentation written in full. Brief agent prompts and short reports keep it down.
-- **Advisor usage isn't in the transcript.** Run `/cost` at the end of the session for the authoritative total, including advisor calls.
+- **Claude-only confirmed:** `/cost` lists only Claude models (Opus, Fable, Haiku), unlike the ideation session's gateway aliases.
 
 ## What I'd change next time
 - **Check the kube context before the first `kubectl` command**, not after: here it was only safe because the cluster was unreachable and the command was a dry run.
