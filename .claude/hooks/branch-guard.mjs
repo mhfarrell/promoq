@@ -1,39 +1,82 @@
 #!/usr/bin/env node
 // PreToolUse (Bash|PowerShell): Claude Code may not merge pull requests into main.
-// Commits and pushes to main are blocked at the git level (.githooks/pre-commit and pre-push);
-// this covers the GitHub side, where `gh pr merge` would otherwise land changes on main.
-// Fails closed: if the PR's base branch can't be determined, the merge is blocked.
+// Commits and pushes to main are blocked at the git level (.githooks/pre-commit and pre-push), and
+// GitHub branch protection on main/dev is the server-side backstop. This hook covers `gh`:
+// - `gh pr merge` when the PR's base is main (fails closed if the base can't be confirmed)
+// - `gh pr merge --auto` (a later re-target would merge into main with no further tool call)
+// - `gh pr edit --base main` (re-targeting a PR at main)
+// - merges through the REST or GraphQL API
+// Quoted sub-shells (bash -c "...", pwsh -c '...') are checked too.
 import { execFileSync } from 'node:child_process';
 import { readInput, projectDir } from './lib.mjs';
 
 const input = readInput();
 const cmd = String(input?.tool_input?.command ?? '');
-if (!/\bgh\b/.test(cmd) || !/\bmerge\b/.test(cmd)) process.exit(0);
+if (!/\bgh\b/.test(cmd)) process.exit(0);
 
 const block = (why) => {
   console.error(`branch-guard: ${why} Only Matt merges into main. Merge into dev, or ask Matt to merge the dev -> main PR.`);
   process.exit(2);
 };
 
-// Direct API merges bypass `gh pr merge`; don't allow them at all.
-if (/\bgh\s+api\b[^\n]*\/pulls\/\d+\/merge\b/.test(cmd)) block('merging through the API is not allowed.');
+// API merges bypass `gh pr merge` entirely.
+if (/\bgh\s+api\b[^\n]*\/pulls\/\d+\/merge\b/.test(cmd)) block('merging through the REST API is not allowed.');
+if (/\bgh\s+api\s+graphql\b/.test(cmd) && /\b(mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/.test(cmd)) {
+  block('merging through the GraphQL API is not allowed.');
+}
 
-const flat = cmd.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
-for (const segment of flat.split(/&&|\|\||;|\||\n/)) {
-  const m = segment.match(/^\s*gh\s+pr\s+merge\b(.*)$/);
-  if (!m) continue;
-  // First positional argument (number, branch or URL); none means the current branch's PR.
-  const target = m[1].trim().split(/\s+/).find((t) => t && !t.startsWith('-') && t !== '""');
-  let base = '';
+const QUOTED = /"((?:[^"\\]|\\.)*)"|'([^']*)'|@'([\s\S]*?)'@/g;
+const SHELL_ARG = /(?:\b(?:bash|sh|zsh|dash|pwsh|powershell|cmd)(?:\.exe)?\s+(?:-\w+\s+)*(?:-c|-Command|\/c)|\beval)\s+\u0000(\d+)\u0000/gi;
+
+function baseOf(target) {
   try {
-    base = execFileSync('gh', ['pr', 'view', ...(target ? [target] : []), '--json', 'baseRefName', '-q', '.baseRefName'], {
+    return execFileSync('gh', ['pr', 'view', ...(target ? [target] : []), '--json', 'baseRefName', '-q', '.baseRefName'], {
       cwd: projectDir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
   } catch {
-    block(`couldn't confirm the base branch of PR ${target ?? '(current branch)'}, so the merge is blocked.`);
+    return null;
   }
-  if (base === 'main') block(`PR ${target ?? '(current branch)'} targets main.`);
 }
+
+function analyse(text, depth) {
+  const quoted = [];
+  const flat = text.replace(QUOTED, (_, a, b, c) => `\u0000${quoted.push(a ?? b ?? c ?? '') - 1}\u0000`);
+  const resolve = (tok) => (tok ?? '').replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[Number(i)]);
+
+  for (const segment of flat.split(/&&|\|\||;|\||\n/)) {
+    const m = segment.match(/^\s*(?:\w+=\S*\s+)*gh\s+pr\s+(merge|edit)\b(.*)$/);
+    if (!m) continue;
+    const [, action, rest] = m;
+    const toks = rest.trim().split(/\s+/).filter(Boolean).map(resolve);
+
+    if (action === 'edit') {
+      const i = toks.findIndex((t) => t === '--base' || t === '-B' || t.startsWith('--base='));
+      if (i > -1) {
+        const value = toks[i].startsWith('--base=') ? toks[i].slice(7) : toks[i + 1];
+        if (value !== 'dev') block(`re-targeting a PR at ${value ?? '(missing)'} is not allowed; PRs from Claude Code target dev.`);
+      }
+      continue;
+    }
+
+    if (toks.includes('--auto')) block('auto-merge is not allowed; merge explicitly after review.');
+    // First positional argument (number, branch or URL), skipping the values of flags that take one.
+    const VALUE_FLAGS = new Set(['-t', '--subject', '-b', '--body', '-F', '--body-file', '-A', '--author-email', '--match-head-commit', '-R', '--repo']);
+    let target;
+    for (let i = 0; i < toks.length; i++) {
+      if (VALUE_FLAGS.has(toks[i])) { i++; continue; }
+      if (!toks[i].startsWith('-')) { target = toks[i]; break; }
+    }
+    const base = baseOf(target);
+    if (base === null) block(`couldn't confirm the base branch of PR ${target ?? '(current branch)'}, so the merge is blocked.`);
+    if (base !== 'dev') block(`PR ${target ?? '(current branch)'} targets ${base}, not dev.`);
+  }
+
+  // Look inside quoted strings only when they're handed to a shell (bash -c "...", pwsh -Command '...', eval "...").
+  if (depth < 2) {
+    for (const s of flat.matchAll(SHELL_ARG)) analyse(quoted[Number(s[1])].replace(/\\"/g, '"'), depth + 1);
+  }
+}
+analyse(cmd, 0);
 process.exit(0);

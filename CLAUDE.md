@@ -13,7 +13,7 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 - `dev`: the integration branch. Claude Code never pushes to it directly; changes arrive by PR.
 - Work on a feature branch from `dev` (`git switch dev && git pull && git switch -c <type>/<short-name>`), push it, and open the PR with `gh pr create --base dev`.
 - Claude Code may merge a PR into `dev` once a fresh review has passed. Matt merges `dev` into `main`.
-- Enforced by `.githooks/pre-commit` (no AI commits on `main`), `.githooks/pre-push` (no AI pushes to `main` or `dev`) and the `branch-guard` hook (no `gh pr merge` into `main`). These detect Claude Code by the `CLAUDECODE` variable, so they don't affect people.
+- Enforced in layers. Client side (detects Claude Code by its marker variable, so people are unaffected): `.githooks/pre-commit` (no AI commits on `main`), `.githooks/pre-push` (no AI pushes to `main` or `dev`), `commit-guard` (blocks `--no-verify` on commit and push, `core.hooksPath` changes and clearing the marker) and `branch-guard` (`gh pr merge` only into `dev`; no `--auto`, no re-targeting at `main`, no API merges; blocks if it can't confirm the base). **Server side, authoritative:** GitHub branch protection on `main` and `dev` requires a PR and a passing `secret-scan` check, with no force pushes or deletions, and applies to admins. Claude Code uses Matt's GitHub login, so GitHub can't tell the two apart: protection stops direct pushes, while the client-side hooks stop Claude Code merging into `main`.
 
 ## Tech stack
 | Layer | Choice | Conventions |

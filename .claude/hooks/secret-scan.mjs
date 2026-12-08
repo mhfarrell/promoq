@@ -34,7 +34,8 @@ const RULES = [
   // Quoted values for credential-named keys, including prefixed names like DB_PASSWORD or "ApiKey".
   ['Hard-coded credential', /(?<![A-Za-z0-9])(api[_-]?key|secret|client[_-]?secret|passw(or)?d|access[_-]?token|auth[_-]?token)["']?\s*[:=]\s*["'](?!\$|<|your|changeme|example|xxx|placeholder)[^"'\s]{8,}["']/i],
   // Env, YAML and compose style: UPPER_SNAKE credential keys with unquoted values (POSTGRES_PASSWORD=..., API_TOKEN: ...).
-  ['Credential variable', /^\s*-?\s*[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|API_KEY|APIKEY|TOKEN)[A-Z0-9_]*\s*[:=]\s*["']?(?![$<{]|your|changeme|example|placeholder)[^\s"'#]{6,}/],
+  // Names ending _NAME/_URL/_ENDPOINT/... (SECRET_NAME, TOKEN_ENDPOINT) and URL values are references, not secrets.
+  ['Credential variable', /^\s*-?\s*[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|API_KEY|APIKEY|TOKEN)(?![A-Z0-9_]*_(NAME|URL|URI|ENDPOINT|FILE|PATH|REF|ID|HEADER)\b)[A-Z0-9_]*\s*[:=]\s*["']?(?![$<{]|your|changeme|example|placeholder|https?:\/\/)[^\s"'#]{6,}/],
   ['UK mobile number', /(?<!\d)(\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}(?!\d)/],
 ];
 
