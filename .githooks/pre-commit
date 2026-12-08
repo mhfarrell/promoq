@@ -1,4 +1,16 @@
 #!/bin/sh
-# Secret check on every commit. Enabled with: git config core.hooksPath .githooks
+# Enabled with: git config core.hooksPath .githooks
 # (the Claude Code SessionStart and commit-guard hooks set this automatically).
-exec node "$(git rev-parse --show-toplevel)/.claude/hooks/secret-scan.mjs"
+root="$(git rev-parse --show-toplevel)"
+
+# 1. Claude Code may not commit on main (CLAUDECODE is set in Claude Code's shells; people are unaffected).
+if [ -n "$CLAUDECODE" ]; then
+  branch="$(git symbolic-ref --short -q HEAD)"
+  if [ "$branch" = "main" ]; then
+    echo "branch-guard: Claude Code may not commit to main. Create a feature branch from dev and open a PR into dev." >&2
+    exit 1
+  fi
+fi
+
+# 2. Secret check on every commit.
+exec node "$root/.claude/hooks/secret-scan.mjs"

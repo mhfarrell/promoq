@@ -8,6 +8,13 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 - `Prep/` is public ideation material. `Private/` (gitignored) holds the brief, recruiter email, job ad and brief breakdown; never commit those or any third-party contact details.
 - Demo content must be licensed for LLM use (Gray's 1918 or Wikipedia; not OpenStax).
 
+## Branching
+- `main`: stable, **Matt only**. Claude Code never commits, pushes or merges to `main`.
+- `dev`: the integration branch. Claude Code never pushes to it directly; changes arrive by PR.
+- Work on a feature branch from `dev` (`git switch dev && git pull && git switch -c <type>/<short-name>`), push it, and open the PR with `gh pr create --base dev`.
+- Claude Code may merge a PR into `dev` once a fresh review has passed. Matt merges `dev` into `main`.
+- Enforced by `.githooks/pre-commit` (no AI commits on `main`), `.githooks/pre-push` (no AI pushes to `main` or `dev`) and the `branch-guard` hook (no `gh pr merge` into `main`). These detect Claude Code by the `CLAUDECODE` variable, so they don't affect people.
+
 ## Tech stack
 | Layer | Choice | Conventions |
 |---|---|---|
@@ -57,5 +64,6 @@ Delegate by area; keep briefs short and ask for short reports. Never route work 
 - `/deep-review [target]`: UI, .NET, tester and full-stack in parallel (several for large changes, max 6), then the senior contrarian, then the team lead decides. Writes `docs/evidence/reviews/`.
 
 ## Hooks (`.claude/settings.json`)
-- **Secret check:** `.githooks/pre-commit` runs `.claude/hooks/secret-scan.mjs` on staged changes. Session start enables it (`core.hooksPath`). `git commit --no-verify` is blocked. Never bypass it; fix what it reports.
+- **Secret check:** `.githooks/pre-commit` runs `.claude/hooks/secret-scan.mjs` on staged changes, and CI (`ci.yml`) runs it on every PR as a backstop. Session start enables the git hook (`core.hooksPath`); `commit-guard` blocks `--no-verify` and any change to `core.hooksPath`. Never bypass it; fix what it reports.
+- **Branch protection:** see Branching above. Session start warns when the current branch is `main`.
 - **Progress backup:** on Stop, PreCompact and SessionEnd (including `/clear`), pending work (uncommitted changes or unpushed commits) is saved to `.claude/progress/latest.md` (gitignored). Session start reloads it; confirm with the user before continuing from it.
