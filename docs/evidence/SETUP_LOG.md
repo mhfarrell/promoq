@@ -20,6 +20,11 @@
 | 8 | "Show a Kubernetes skeleton but keep to Docker" | Compose as the run path, Kubernetes manifests checked in CI, never deployed | **Matt's call** |
 | 9 | "Create a gitignored `.env` and a template" | `.env` with a random 32-character DB password (never printed); `.env.example` kept as the template | Claude |
 | 10 | "Sanity check my setup, include token cost, document decisions" | Ran the project's own `specialist-review` skill on PR #1 (results below), totalled tokens from the transcript, wrote this log | Claude |
+| 11 | "Don't include the cost, just token usage" | Replaced the totals with `/cost` token figures, no prices | **Matt** |
+| 12 | "Single web project, keep it simple" | Settled the `src/` layout the review had flagged: one `src/ProMoq.Web` | **Matt** |
+| 13 | **"Review agents should run without context: you don't validate your own work within your own context window"** | Wrote it into `CLAUDE.md`, both review skills and Claude's memory (rule below) | **Matt's principle** |
+| 14 | "Fix all the findings" | Fixed all 7, then had them re-checked by a fresh reviewer, not by Claude's own tests | **Matt** |
+| 15 | **"AI should be blocked from committing to main; we need a dev working branch"** | Git hooks plus a merge guard, and a `dev` branch (below) | **Matt's requirement**; enforcement design by Claude |
 
 ## Matt's design vs Claude's interpretation
 Matt specified **what** the team and review process are. Claude chose **how** to implement three loose points and said so before building:
@@ -68,6 +73,56 @@ One `fullstack-developer` reviewer (Opus, medium): 36 files, about 1,050 lines, 
 The review also confirmed that the Kubernetes manifests are sound, no private material is in the diff, and the hook logic works on Git Bash and Linux.
 
 **Lesson:** the scratch tests passed because they used the patterns Claude had in mind. An independent reviewer tested the formats the repo actually contains and found the gaps. The same pattern showed up with the advisor earlier in the session.
+
+## Independent review (Matt's rule, direction 13)
+Matt's point: a reviewer that shares the author's context inherits the author's assumptions. Encoded as:
+- **Reviewers are fresh agents, never forks.** The brief contains only the target, the diff command, a neutral purpose taken from the commit or PR text, and the findings format. It never contains the author's reasoning or what the author already tested.
+- **The author reports findings verbatim** and may mark them reproduced, but never drops or downgrades one. Disagreements go to a fresh `senior-contrarian` or to Matt.
+- **Fixes are re-checked by another fresh review**, not by the author's own tests.
+- **The advisor doesn't count**: it reads the author's transcript.
+
+The evidence that this matters is in this session. Claude's tests passed every time, and the two independent reviews still found real gaps.
+
+## Branch model (Matt's requirement, direction 15)
+| Branch | Who writes | How |
+|---|---|---|
+| `main` | **Matt only** | Matt merges `dev` → `main` |
+| `dev` | PRs only | Claude merges a feature PR after a fresh review passes |
+| feature branches | Claude | Branched from `dev`, PR with `--base dev` |
+
+Enforced in layers. Claude Code marks its shells with `CLAUDECODE`, so the git hooks can tell AI from people:
+- `.githooks/pre-commit` rejects AI commits on `main`; `.githooks/pre-push` rejects AI pushes to `main` or `dev`. These work at the git level, so rephrasing the command doesn't get around them.
+- The `branch-guard` Claude Code hook blocks `gh pr merge` into `main` and API merges. If it can't confirm a PR's base branch, it blocks the merge.
+- Session start warns when the current branch is `main`.
+- Tested: 9 git-hook cases (human vs AI on `main`, `dev` and a feature branch) and 6 merge-guard cases, all correct.
+
+## Fixes to the sanity-review findings (direction 14)
+All 7 fixed:
+- **Secret check:** now catches `POSTGRES_PASSWORD=…` style and unterminated connection strings, blocks Kubernetes Secret manifests, and runs in CI on every PR (`ci.yml`) as a backstop.
+- **Commit guard:** parses real git commands instead of text, and blocks `core.hooksPath` overrides.
+- **Compose:** works with no `.env`.
+- **Pinning:** actions pinned to a commit SHA, kubeconform checksum verified, Tailwind pinned to 4.3.5.
+- **README:** says "planned" for CI jobs that don't exist yet.
+- **Deep review:** `dotnet-developer` joins the first pass.
+
+Tested against the whole repo (clean) and planted secrets (6 caught, 4 ordinary code lines left alone).
+
+**The guard caught Claude twice while it was being built.** First it blocked Claude's test command, whose test strings looked like a bypass. Then it blocked Claude's own commit, because the commit message *described* the `--no-verify` fix. The second showed the raw-text check was too blunt, so it was rewritten to parse real git commands; 24 cases now pass. Test cases now live in a file so the live hook doesn't read them as commands.
+
+### Re-check by a fresh reviewer
+A fresh `fullstack-developer` (Opus, medium) was briefed only with `git diff 597a004...9d55f87`, the commit messages and the findings format. **Verdict: approve with fixes.** Reported as given:
+
+| Severity | Finding |
+|---|---|
+| **high** | `git push --no-verify` skips the new pre-push hook, so Claude could push to `main` or `dev`; the commit guard only checks `--no-verify` on `commit` |
+| medium | The merge guard doesn't look inside quoted sub-shells (`bash -c "gh pr merge 12"`); `gh pr edit 12 --base main && gh pr merge 12` passes because the base is checked before the command runs; `--auto` and the GraphQL `mergePullRequest` mutation aren't covered. Recommends GitHub branch protection on `main` as the authoritative control |
+| low | Both git hooks trust `CLAUDECODE` from the environment, so `env -u CLAUDECODE git push …` passes |
+| low | `git config unset core.hooksPath` (Git 2.46+ syntax) isn't caught |
+| low | The "Credential variable" rule flags non-secrets like `TOKEN_ENDPOINT=https://…` or `SECRET_NAME: promoq-secrets` (the `secret-scan:allow` marker is the escape hatch) |
+
+The reviewer also independently confirmed the pinned checkout SHA, the kubeconform checksum file and the Tailwind version, and that this PR's own CI secret scan passes.
+
+**Lesson:** the high finding is a gap Claude's own 15 test cases couldn't have found, because Claude wrote the cases around the mechanisms Claude had built. Each layer of client-side hooks can be bypassed in a new way; the reviewer's point that **server-side branch protection** has to be the real control is the design lesson.
 
 ## Guardrails that held
 - **Permission classifier:** blocked Claude from downloading and running a validator binary locally. Claude didn't work around it; validation moved to CI, where it passed.
