@@ -1,0 +1,4 @@
+#!/bin/sh
+# Secret check on every commit. Enabled with: git config core.hooksPath .githooks
+# (the Claude Code SessionStart and commit-guard hooks set this automatically).
+exec node "$(git rev-parse --show-toplevel)/.claude/hooks/secret-scan.mjs"

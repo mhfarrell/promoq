@@ -3,6 +3,7 @@ Private/
 
 # Local Claude Code settings
 .claude/settings.local.json
+.claude/progress/
 
 # Secrets
 .env
