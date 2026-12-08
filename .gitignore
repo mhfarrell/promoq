@@ -1,0 +1,23 @@
+# Private: recruiter email, job ad, SDG brief and its breakdown (contact details, salary)
+Private/
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
+.idea/
+
+# Build output
+node_modules/
+dist/
+bin/
+obj/
