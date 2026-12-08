@@ -193,6 +193,19 @@ A fresh reviewer (briefed with `git diff 8a345a5...a39eea7` and the commit messa
   - **Possible silent skip:** the restructure could have made a guard skip its checks whenever the hook path was spelt differently. Claude checked 4 spellings and a live probe, and made the comparison case-insensitive.
   - **A guard that can't start fails open.** Guards now block on their own internal errors, and the case they can't cover is documented.
 - **Known gaps listed in `CLAUDE.md`** as accepted rather than chased.
+- **CI caught Claude.** The new credential-URL rule failed the PR's required `secret-scan` check on a line in this log. The line quoted an example URL with a password in it, and had been committed before the rule existed, so the local hook never scanned it. The line was rephrased. This is the backstop working as designed.
+- **Claude's mistake, caught by the classifier.** Claude's fix attempt included a needless temporary branch deleted with `git branch -D`, which Matt's global rules forbid. The permission classifier blocked it, and Claude redid the fix in the simple form.
+
+**Final bounded re-check.** Scoped to false positives, fail-open paths and test correctness, as agreed. The fresh reviewer returned **approve with fixes**:
+
+| Severity | Finding | Fixed |
+|---|---|---|
+| medium | Heredoc bodies (`cat > f <<'EOF'`, `git commit -F - <<EOF`, `gh pr create --body-file -`) were checked as commands. The reviewer's own probe script was blocked | Bodies treated as data unless piped into a shell (`bash <<EOF`) |
+| medium | The tests never ran a guard as a script, so a guard silently allowing everything would still pass CI | Subprocess tests check the stdin input and exit-code contract, including other path spellings |
+| low | A hung `gh` lookup could outlast the hook timeout, and a timed-out hook lets the command run | 20 s timeout, which makes the merge blocked |
+| low | Read-only `GET …/pulls/N/merge` was blocked | Blocked only for `PUT`/`POST` or when fields are sent |
+
+**103 tests pass** locally and in CI. **Where the review loop stopped:** these last fixes are verified by the tests only, not by another fresh review. That was Matt's choice for a soft gate ("fix all that is worth fixing"), with the loop bounded in advance. Not done: pinning the CI Node version. The `setup-node` release was under two weeks old, so CI uses the runner's preinstalled Node.
 
 **Lesson:** by round 4 the findings have shifted from bypasses to **false positives that block legitimate work**. For a soft gate, those matter more, because a guard that gets in the way invites working round it. The note about uncommitted tests is fair: evidence should be re-runnable, not just claimed.
 

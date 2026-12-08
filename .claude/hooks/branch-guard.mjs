@@ -13,7 +13,7 @@
 // GitHub can't tell the two apart, and branch protection (0 approvals) doesn't stop a merge into main.
 // See "Guards are a soft gate, not a hard one" in CLAUDE.md. Tests: .claude/hooks/tests/
 import { execFileSync } from 'node:child_process';
-import { readInput, projectDir, isMain } from './lib.mjs';
+import { readInput, projectDir, isMain, splitHeredocs } from './lib.mjs';
 
 const QUOTED = /"((?:[^"\\]|\\.)*)"|'([^']*)'|@'([\s\S]*?)'@/g;
 const SHELL_ARG = /(?:\b(?:bash|sh|zsh|dash|pwsh|powershell|cmd)(?:\.exe)?\s+(?:-\w+\s+)*(?:-[a-zA-Z]*c[a-zA-Z]*|-Command|\/c)|\beval)\s+\u0000(\d+)\u0000/gi;
@@ -32,6 +32,8 @@ export function ghBaseOf(target) {
       cwd: projectDir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
+      // Well inside Claude Code's hook timeout: a hung lookup must block the merge, not time the hook out.
+      timeout: 20000,
     }).trim();
   } catch {
     return null;
@@ -50,7 +52,9 @@ export function checkCommand(cmd, baseOf = ghBaseOf) {
   }
 }
 
-function analyse(text, depth, baseOf) {
+function analyse(input, depth, baseOf) {
+  const { text, shellBodies } = splitHeredocs(input);
+  if (depth < 2) for (const body of shellBodies) analyse(body, depth + 1, baseOf);
   const quoted = [];
   const flat = text.replace(QUOTED, (_, a, b, c) => `\u0000${quoted.push(a ?? b ?? c ?? '') - 1}\u0000`);
   const resolve = (tok) => (tok ?? '').replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[Number(i)]);
@@ -68,7 +72,12 @@ function analyse(text, depth, baseOf) {
 
     if (group === 'api') {
       const call = toks.join(' ');
-      if (/\/pulls\/[^/\s]+\/merge\b/.test(call)) block('merging through the REST API is not allowed.');
+      // GET .../merge only checks whether a PR is merged; PUT/POST (or any field, which makes gh POST) merges.
+      const method = (call.match(/(?:^|\s)(?:-X|--method)(?:\s+|=)(\w+)/) ?? [])[1]?.toUpperCase();
+      const hasFields = /(?:^|\s)(?:-f|-F|--field|--raw-field|--input)(?:\s|=)/.test(call);
+      if (/\/pulls\/[^/\s]+\/merge\b/.test(call) && (method ? method !== 'GET' : hasFields)) {
+        block('merging through the REST API is not allowed.');
+      }
       const baseField = call.match(/(?:^|\s)(?:-f|-F|--field|--raw-field)(?:\s+|=)base=(\S*)/);
       if (/\/pulls\/[^/\s]+(?:\s|$)/.test(call) && baseField && baseField[1] !== 'dev') {
         block(`re-targeting a PR at ${baseField[1] || '(empty)'} through the REST API is not allowed; PRs from Claude Code target dev.`);

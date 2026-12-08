@@ -2,8 +2,37 @@
 // Run: node --test .claude/hooks/tests/guards.test.mjs .claude/hooks/tests/git-hooks.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { checkCommand as commitGuard } from '../commit-guard.mjs';
 import { checkCommand as branchGuard } from '../branch-guard.mjs';
+
+// Entry point: run each guard as Claude Code does (JSON on stdin, exit 2 = block), so a guard that
+// silently allows everything (entry check, input parsing) fails here. Commands chosen to block or
+// allow before any network call or `git config` side effect.
+const hooksDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+const runHook = (guard, command, cwd = process.cwd(), path = join(hooksDir, `${guard}.mjs`)) =>
+  spawnSync('node', [path], { cwd, input: JSON.stringify({ tool_input: { command } }), encoding: 'utf8' }).status;
+
+for (const [guard, blocked, allowed] of [
+  ['commit-guard', 'git commit --no-verify -m x', 'git status'],
+  ['branch-guard', 'gh pr merge 1 --auto', 'gh pr view 1'],
+]) {
+  test(`${guard} as a hook: blocks with exit 2, allows with exit 0`, () => {
+    assert.equal(runHook(guard, blocked), 2);
+    assert.equal(runHook(guard, allowed), 0);
+  });
+  test(`${guard} as a hook: blocks whatever the path spelling`, () => {
+    const abs = join(hooksDir, `${guard}.mjs`);
+    assert.equal(runHook(guard, blocked, tmpdir(), relative(tmpdir(), abs)), 2, 'relative path');
+    if (process.platform === 'win32') {
+      assert.equal(runHook(guard, blocked, process.cwd(), abs.toLowerCase()), 2, 'lower-case path');
+      assert.equal(runHook(guard, blocked, process.cwd(), abs.replace(/\\/g, '/')), 2, 'forward slashes');
+    }
+  });
+}
 
 const cases = (fn, list) => {
   for (const [expect, command] of list) {
@@ -48,6 +77,10 @@ cases(commit, [
   ['allow', 'grep -rn "unset CLAUDECODE" .claude'],
   ['allow', 'git commit -m "note: GIT_CONFIG_COUNT injection is blocked"'],
   ['allow', 'echo $env:CLAUDECODE'],
+  // heredoc bodies are data, unless fed to a shell
+  ['allow', "git commit -F - <<'EOF'\nfix: unset CLAUDECODE is blocked now\nEOF"],
+  ['allow', "cat > notes.md <<'EOF'\ngit push --no-verify origin dev\nGIT_CONFIG_COUNT=1 git commit -m x\nEOF"],
+  ['block', "bash <<'EOF'\ngit push --no-verify origin dev\nEOF"],
   // skipping the hooks
   ['block', 'git commit --no-verify -m x'],
   ['block', 'git commit --no-verif -m x'],
@@ -105,6 +138,12 @@ cases(branch, [
   ['allow', 'git commit -m "gh pr merge docs"'],
   ['allow', 'git commit -m "note: gh pr merge must not share a command with gh api"'],
   ["allow", "node -e 'console.log(\"gh api -X PATCH repos/o/r/pulls/3 -f base=main\")'"],
+  ['allow', "cat > notes.md <<'EOF'\ngh pr merge 2\ngh pr checks 1 && gh pr merge 1 --squash\nEOF"],
+  ['allow', "gh pr create --base dev --body-file - <<'EOF'\nThen run:\ngh pr merge 2\nEOF"],
+  ['allow', 'gh api repos/o/r/pulls/1/merge'],
+  ['block', "sh <<'EOF'\ngh pr merge 2\nEOF"],
+  ['block', 'gh api repos/o/r/pulls/1/merge -f merge_method=squash'],
+  ['block', 'gh api --method=PUT repos/o/r/pulls/1/merge'],
   // merges outside dev
   ['block', 'gh pr merge 2'],
   ['block', 'gh pr merge 999999'],

@@ -17,6 +17,20 @@ export function isMain(moduleUrl) {
 
 export const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 
+// Heredoc bodies (cat > f <<'EOF' ... EOF, git commit -F - <<EOF ...) are data, not commands, so the guards
+// drop them before splitting a command into segments. A body fed straight to a shell (bash <<EOF) is
+// returned separately so the guards can check it as commands.
+const HEREDOC = /([^\n]*?)<<-?[ \t]*(['"]?)(\w+)\2([^\n]*)\n([\s\S]*?)\n[ \t]*\3[ \t]*(?=\n|$)/g;
+const FEEDS_SHELL = /\b(bash|sh|zsh|dash|ksh|pwsh|powershell)(\.exe)?(\s+-\w+)*\s*$/i;
+export function splitHeredocs(text) {
+  const shellBodies = [];
+  const stripped = text.replace(HEREDOC, (_, before, _q, _tag, after, body) => {
+    if (FEEDS_SHELL.test(before)) shellBodies.push(body);
+    return `${before}<<HEREDOC${after}`;
+  });
+  return { text: stripped, shellBodies };
+}
+
 export function readInput() {
   try {
     const raw = readFileSync(0, 'utf8');

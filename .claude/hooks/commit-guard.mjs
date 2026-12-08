@@ -12,7 +12,7 @@
 // Quoted text is only analysed when it's handed to a shell (bash -c "...", eval "...") or is an argument
 // of the command being checked, so commit messages and search patterns that mention these things are fine.
 // Tests: .claude/hooks/tests/
-import { readInput, ensureGitHooks, isMain } from './lib.mjs';
+import { readInput, ensureGitHooks, isMain, splitHeredocs } from './lib.mjs';
 
 const QUOTED = /"((?:[^"\\]|\\.)*)"|'([^']*)'|@'([\s\S]*?)'@/g;
 const SHELL_ARG = /(?:\b(?:bash|sh|zsh|dash|pwsh|powershell|cmd)(?:\.exe)?\s+(?:-\w+\s+)*(?:-[a-zA-Z]*c[a-zA-Z]*|-Command|\/c)|\beval)\s+\u0000(\d+)\u0000/gi;
@@ -38,7 +38,9 @@ export function checkCommand(cmd) {
   }
 }
 
-function analyse(text, depth, state) {
+function analyse(input, depth, state) {
+  const { text, shellBodies } = splitHeredocs(input);
+  if (depth < 2) for (const body of shellBodies) analyse(body, depth + 1, state);
   const quoted = [];
   const flat = text.replace(QUOTED, (_, a, b, c) => `\u0000${quoted.push(a ?? b ?? c ?? '') - 1}\u0000`);
   const resolve = (tok) => (tok ?? '').replace(/\u0000(\d+)\u0000/g, (_, i) => quoted[Number(i)]);
