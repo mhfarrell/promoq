@@ -13,7 +13,26 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 - `dev`: the integration branch. Claude Code never pushes to it directly; changes arrive by PR.
 - Work on a feature branch from `dev` (`git switch dev && git pull && git switch -c <type>/<short-name>`), push it, and open the PR with `gh pr create --base dev`.
 - Claude Code may merge a PR into `dev` once a fresh review has passed. Matt merges `dev` into `main`.
-- Enforced in layers. Client side (detects Claude Code by its marker variable, so people are unaffected): `.githooks/pre-commit` (no AI commits on `main`), `.githooks/pre-push` (no AI pushes to `main` or `dev`), `commit-guard` (blocks `--no-verify` on commit and push, `core.hooksPath` changes and clearing the marker) and `branch-guard` (`gh pr merge` only into `dev`; no `--auto`, no re-targeting at `main`, no API merges; blocks if it can't confirm the base). **Server side, authoritative:** GitHub branch protection on `main` and `dev` requires a PR and a passing `secret-scan` check, with no force pushes or deletions, and applies to admins. Claude Code uses Matt's GitHub login, so GitHub can't tell the two apart: protection stops direct pushes, while the client-side hooks stop Claude Code merging into `main`.
+
+### Guards are a soft gate, not a hard one
+Matt's decision (8 Dec 2026): for a small project, client-side guards plus GitHub branch protection are enough. The risks are accepted knowingly:
+
+| Layer | What it does | Hard or soft |
+|---|---|---|
+| GitHub branch protection on `main` and `dev` | Requires a PR and a passing `secret-scan` check; no force pushes or deletions; applies to admins | **Hard** for direct and force pushes. **Not** for merges: 0 approvals are required, and Claude Code uses Matt's login |
+| CI `secret-scan` on every PR | Scans the PR's changes, wherever they came from | **Hard** for merging (required check), within what its patterns recognise |
+| `.githooks/pre-commit`, `.githooks/pre-push` | No AI commits on `main`, no AI pushes to `main` or `dev`, secret scan | Soft: runs on the agent's own machine and trusts the `CLAUDECODE` marker |
+| `commit-guard`, `branch-guard` (Claude Code hooks) | Block `--no-verify`, hook-path and marker tampering, merges outside `dev`, API merges and re-targeting | Soft: pattern matching on command text |
+
+**Why the guards are soft:**
+- **One identity.** Claude Code acts with Matt's GitHub credentials, so GitHub can't tell an AI merge from Matt's. Anything the client-side guards miss, GitHub allows, including a merge into `main`.
+- **Pattern matching can't be complete.** A shell offers endless equivalent spellings: scripts written to a file and run, aliases, variables, abbreviations, other tools. Three independent reviews each found new bypasses.
+- **The guards run where the agent runs.** The hook scripts and `.githooks/` live in the working tree, which Claude Code can edit; the `CLAUDECODE` marker is self-reported.
+- **They catch mistakes, not intent.** They stop an agent drifting onto `main` or skipping a check by habit. They wouldn't stop an agent set on getting round them.
+
+**What a hard gate would need:** a separate GitHub identity for Claude Code (a bot account with write access), plus a ruleset that lets only Matt update `main`. GitHub would then refuse the merge whatever command was used.
+
+**Rule for Claude Code:** treat every guard as a hard rule even though it's enforced softly. Never look for a way round one; if a guard blocks legitimate work, stop and ask Matt.
 
 ## Tech stack
 | Layer | Choice | Conventions |

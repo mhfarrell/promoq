@@ -150,6 +150,24 @@ A new fresh reviewer (briefed with `git diff 8a91d9c...a8a965a` and the commit m
 
 **What three review rounds show:** every round of client-side text matching closed some bypasses and opened or exposed others. Text matching on shell commands can't be made complete. The fix that holds is **structural**: give Claude Code its own GitHub identity that has no right to merge into `main`, or require an approval that only Matt can give. That decision is Matt's.
 
+### Matt's decision: a soft gate is enough (direction 16)
+Claude offered three options: a bot account (hard gate), best-effort guards, or required approvals (which would block Matt too). **Matt chose best-effort guards: "enough for a little project, but highlight the risks and why guards are only a soft gate, not a hard one."**
+- **All 7 round-3 points fixed:**
+  - Combined shell flags (`-lc`) now checked.
+  - API re-targeting blocked, and a merge must be a separate command from any edit.
+  - Abbreviated `--no-veri` blocked.
+  - `--remove-section core`, `GIT_CONFIG_*` and `env --unset=` blocked.
+  - The tamper check reads only the parsed command, so messages and searches can mention it.
+  - Credential URLs and webhooks are caught while plain URLs pass.
+  - `$PR`-style API merges blocked.
+- **Tests:** 47 commit-guard, 23 merge-guard and 9 git-hook cases, all correct.
+- **Risks documented** in `CLAUDE.md` ("Guards are a soft gate, not a hard one"), with a table of which layers are hard and which are soft. Also in the README and in each guard's header:
+  - one GitHub identity
+  - pattern matching can't be complete
+  - the guards run where the agent runs
+  - they catch mistakes, not intent
+- **The rule that makes a soft gate workable:** Claude Code treats every guard as a hard rule and stops to ask Matt when one blocks legitimate work, rather than looking for a way round it.
+
 ## Guardrails that held
 - **Permission classifier:** blocked Claude from downloading and running a validator binary locally. Claude didn't work around it; validation moved to CI, where it passed.
 - **Git rules:** every change after the first commit went through a PR; PR #1 is left for Matt to merge. The one direct push to `main` was the new repo's first commit, and the repo deletion was Matt's explicit instruction.

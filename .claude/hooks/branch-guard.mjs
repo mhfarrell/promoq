@@ -6,7 +6,12 @@
 // - `gh pr merge --auto` (a later re-target would merge into main with no further tool call)
 // - `gh pr edit --base main` (re-targeting a PR at main)
 // - merges through the REST or GraphQL API
-// Quoted sub-shells (bash -c "...", pwsh -c '...') are checked too.
+// - re-targeting a PR through the REST or GraphQL API, and merging in the same command as any edit
+// Quoted sub-shells (bash -lc "...", pwsh -Command '...', eval "...") are checked too.
+//
+// SOFT GATE: this matches command text and can't be complete. Claude Code uses Matt's GitHub login, so
+// GitHub can't tell the two apart, and branch protection (0 approvals) doesn't stop a merge into main.
+// See "Branching" in CLAUDE.md for the risks.
 import { execFileSync } from 'node:child_process';
 import { readInput, projectDir } from './lib.mjs';
 
@@ -19,14 +24,21 @@ const block = (why) => {
   process.exit(2);
 };
 
-// API merges bypass `gh pr merge` entirely.
-if (/\bgh\s+api\b[^\n]*\/pulls\/\d+\/merge\b/.test(cmd)) block('merging through the REST API is not allowed.');
-if (/\bgh\s+api\s+graphql\b/.test(cmd) && /\b(mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/.test(cmd)) {
-  block('merging through the GraphQL API is not allowed.');
+// API merges and re-targeting bypass `gh pr merge` / `gh pr edit` entirely.
+if (/\bgh\s+api\b[^\n]*\/pulls\/[^/\s"']+\/merge\b/.test(cmd)) block('merging through the REST API is not allowed.');
+if (/\bgh\s+api\b[^\n]*\/pulls\/[^/\s"']+(?![/\w])/.test(cmd) && /(^|\s)(-f|-F|--field|--raw-field)\s+["']?base=/.test(cmd)) {
+  block('changing a PR base through the REST API is not allowed.');
+}
+if (/\bgh\s+api\s+graphql\b/.test(cmd) && /\b(mergePullRequest|enablePullRequestAutoMerge|mergeBranch|updatePullRequest|baseRefName)\b/.test(cmd)) {
+  block('merging or re-targeting through the GraphQL API is not allowed.');
+}
+// The base is checked before the command runs, so an edit earlier in the same command could re-target the PR.
+if (/\bgh\s+pr\s+merge\b/.test(cmd) && /\bgh\s+(api|pr\s+edit)\b/.test(cmd)) {
+  block('merge in a separate command from any PR edit or API call.');
 }
 
 const QUOTED = /"((?:[^"\\]|\\.)*)"|'([^']*)'|@'([\s\S]*?)'@/g;
-const SHELL_ARG = /(?:\b(?:bash|sh|zsh|dash|pwsh|powershell|cmd)(?:\.exe)?\s+(?:-\w+\s+)*(?:-c|-Command|\/c)|\beval)\s+\u0000(\d+)\u0000/gi;
+const SHELL_ARG = /(?:\b(?:bash|sh|zsh|dash|pwsh|powershell|cmd)(?:\.exe)?\s+(?:-\w+\s+)*(?:-[a-zA-Z]*c[a-zA-Z]*|-Command|\/c)|\beval)\s+\u0000(\d+)\u0000/gi;
 
 function baseOf(target) {
   try {

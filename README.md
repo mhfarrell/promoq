@@ -36,6 +36,8 @@ Built with Claude Code as the primary tool, using Claude models only. The projec
 
 Other tools used alongside Claude Code: Postman/Newman (API tests).
 
+**Guardrails on the agent:** Claude Code works on feature branches and opens PRs into `dev`; only Matt merges into `main`. GitHub branch protection (PR required, CI secret scan required, no force pushes) is the hard layer. Hooks that block the agent from committing, pushing or merging to `main` and from skipping the secret scan are a **soft gate**: they catch mistakes, not a determined bypass, because they match command text and the agent uses the owner's GitHub login. The trade-off is explained in `CLAUDE.md` under "Guards are a soft gate".
+
 ### Contributor setup
 Requires the .NET SDK, Docker and Node.js (for the Tailwind CLI and the git hooks).
 
