@@ -31,6 +31,7 @@ kind delete cluster --name promoq   # when done
 
 ## What production would still need
 - **More than one replica:** Blazor Server keeps per-user state in memory, so it needs sticky sessions (or Azure SignalR) and shared Data Protection keys.
+- **Data Protection keys:** with a read-only root filesystem, keys live only in memory, so a pod restart drops Blazor circuits and invalidates antiforgery tokens. Persist them (database or a mounted volume) before relying on restarts.
 - **Database:** a managed Postgres instead of the in-cluster StatefulSet, with backups.
 - **Secrets:** an external secret store (e.g. Key Vault via External Secrets) instead of hand-made Secrets.
 - **Migrations:** an EF Core migration Job before rollout, rather than migrating at startup.

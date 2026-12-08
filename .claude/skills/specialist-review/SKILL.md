@@ -30,15 +30,17 @@ Classify each changed file, then weight by changed lines:
 
 If one area has at least 70% of the changed lines, use its agent. Otherwise use `fullstack-developer`. Tell the user which reviewer you picked and why in one line.
 
-## 3. Run the review
-Launch the one agent (model and effort come from its definition). Brief it with:
+## 3. Run the review (context-free)
+Launch the one agent as a **fresh** agent, never a `fork` (model and effort come from its definition). The reviewer must not share the author's context, so the brief contains **only**:
 - that it is in **review mode** and must not edit files
 - the exact git command for the diff, so it reads the change itself
-- one line on what the change is for, if known
+- one neutral line on what the change is for, taken from the PR description or commit message
 - the findings format below
 
+Don't include your reasoning, design rationale, what you already tested, or which areas you think are fine. The reviewer reads `CLAUDE.md` and the code itself.
+
 ## 4. Report
-Check each finding against the code yourself: drop anything you can show is wrong and say so. Then report the findings, most severe first, plus anything the agent flagged as out of scope. Don't fix anything unless the user asks.
+Report every finding **verbatim**, most severe first, plus anything the agent flagged as out of scope. You may try to reproduce a finding and mark it "reproduced" or "not reproduced", but **don't drop or downgrade any**: that would be validating your own work in your own context. If you disagree with a finding, say so on a separate line and offer to send it to a fresh `senior-contrarian`. Don't fix anything unless the user asks. After fixes, re-check with another fresh review, not your own tests.
 
 ## Findings format (give this to the agent)
 ```

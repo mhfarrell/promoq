@@ -5,7 +5,7 @@ on:
   pull_request:
     paths: ["compose.yaml", "deploy/**", ".github/workflows/deploy-config.yml"]
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ["compose.yaml", "deploy/**", ".github/workflows/deploy-config.yml"]
 
 permissions:
@@ -15,14 +15,18 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Compose file is valid
-        run: POSTGRES_PASSWORD=ci docker compose config --quiet
+        run: docker compose config --quiet
 
       - name: Kubernetes manifests are valid
         env:
           KUBECONFORM_VERSION: v0.6.7
         run: |
-          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar xz kubeconform
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -sSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -sSLO "${base}/CHECKSUMS"
+          grep ' kubeconform-linux-amd64.tar.gz$' CHECKSUMS | sha256sum -c -
+          tar xzf kubeconform-linux-amd64.tar.gz kubeconform
           kubectl kustomize deploy/k8s | ./kubeconform -strict -summary -kubernetes-version 1.31.0

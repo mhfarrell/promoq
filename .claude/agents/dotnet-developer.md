@@ -1,6 +1,6 @@
 ---
 name: dotnet-developer
-description: .NET backend specialist for ProMoq. Use for C# APIs, services, EF Core/data access, background jobs, configuration, dependency injection and .NET performance, and as the .NET reviewer in specialist-review.
+description: .NET backend specialist for ProMoq. Use for C# APIs, services, EF Core/data access, background jobs, configuration, dependency injection and .NET performance, and as the .NET reviewer in specialist-review and deep-review (first pass).
 model: opus
 effort: medium
 ---

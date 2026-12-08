@@ -5,7 +5,7 @@
 FROM node:22-alpine AS css
 WORKDIR /src
 COPY src/ProMoq.Web/ ./src/ProMoq.Web/
-RUN npx --yes @tailwindcss/cli@4 -i ./src/ProMoq.Web/Styles/app.css -o ./src/ProMoq.Web/wwwroot/css/app.css --minify
+RUN npx --yes @tailwindcss/cli@4.3.5 -i ./src/ProMoq.Web/Styles/app.css -o ./src/ProMoq.Web/wwwroot/css/app.css --minify
 
 # 2. Restore and publish (restore is cached until project files change)
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build

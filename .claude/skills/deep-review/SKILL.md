@@ -8,6 +8,8 @@ argument-hint: "[base..head | branch | PR number | commit SHA]  (default: curren
 
 Three passes, run in order. Use the Agent tool for every reviewer; model and effort come from each agent's definition unless stated below.
 
+**Context-free rule:** every reviewer is a **fresh** agent, never a `fork`. Briefs contain only what this skill lists: the target, diff commands, file lists, a neutral one-line purpose from the PR or commit message, earlier passes' findings where stated, and the findings format. Never add your own reasoning, design rationale or what you already checked. Work is never validated in the context that produced it, and the orchestrator doesn't drop or downgrade findings; only the team lead's pass decides.
+
 ## 0. Resolve the target and size it
 From `$ARGUMENTS`:
 - empty: `git diff main...HEAD`, plus uncommitted changes (`git diff HEAD`) if there are any
@@ -19,7 +21,8 @@ From `$ARGUMENTS`:
 Run the same range with `--numstat` and classify files:
 - **UI**: `*.razor`, `*.razor.cs`, `*.razor.css`, `*.html`, `*.css`, `tailwind.config.*`, `wwwroot/`, `Components/`, `Pages/`
 - **Tests**: `tests/` (xUnit, Playwright NUnit, `tests/api/` Postman collections), `*Tests*/`
-- **Rest**: everything else (C# backend, EF Core migrations, `deploy/` Docker and Kubernetes, `.github/workflows/`, docs)
+- **.NET**: `*.cs` (not `*.razor.cs`), `*.csproj`, `*.sln(x)`, `appsettings*.json`, `Migrations/` (excluding test projects)
+- **Rest**: everything else (`deploy/` Docker and Kubernetes, `.github/workflows/`, scripts, `.claude/`, docs)
 
 If the diff is empty, stop and say so.
 
@@ -29,7 +32,8 @@ Split work into **slices** of about 400 changed lines or 12 files, keeping files
 | Reviewer | Gets | Count |
 |---|---|---|
 | `ui-developer` | UI files | one per UI slice; none if there are no UI files |
-| `fullstack-developer` | Rest files, plus the UI and test file list for context | one per Rest slice; at least one |
+| `dotnet-developer` | .NET files | one per .NET slice; none if there are no .NET files |
+| `fullstack-developer` | Rest files, plus the full file list so it can judge the change end to end | one per Rest slice; at least one |
 | `tester` | the whole change, judged against the tests in it and the existing suite | one per ~800 changed lines; at least one |
 
 Cap the first pass at **6 agents**. If the split would need more, make the slices bigger rather than adding agents, and tell the user the change is large enough to be worth splitting into smaller PRs.
@@ -58,7 +62,7 @@ Write the review to `docs/evidence/reviews/YYYY-MM-DD-<target>.md` (create the f
 - accepted findings in full; deferred and rejected ones with the team lead's one-line reason
 - the contrarian's disputes that changed the outcome
 
-Then show the user the verdict, the accepted findings (most severe first) and the file path. Don't apply fixes unless the user asks; when they do, route each fix to the matching specialist.
+Then show the user the verdict, the accepted findings (most severe first) and the file path. Don't apply fixes unless the user asks; when they do, route each fix to the matching specialist, then re-check the fixes with a fresh `specialist-review` (or another `deep-review` if the fixes are large).
 
 ## Findings format (give this to every reviewer)
 ```

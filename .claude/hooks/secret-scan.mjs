@@ -1,9 +1,13 @@
 #!/usr/bin/env node
-// Scans staged changes for secrets and private files. Run by .githooks/pre-commit.
+// Scans changes for secrets and private files.
+//   staged changes (default; run by .githooks/pre-commit)
+//   --range <base>...<head>   (run by CI on pull requests, so commits made without the hook are still scanned)
 // Exit 0 = clean, 1 = blocked. Add `secret-scan:allow` on a line to allow a known false positive.
 import { execFileSync } from 'node:child_process';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const rangeIdx = process.argv.indexOf('--range');
+const target = rangeIdx > -1 ? [process.argv[rangeIdx + 1]] : ['--cached'];
 
 const BLOCKED_PATHS = [
   [/^Private\//, 'Private/ folder (interview material, never public)'],
@@ -11,6 +15,7 @@ const BLOCKED_PATHS = [
   [/\.(pem|pfx|p12|key|keystore|jks)$/i, 'key or certificate file'],
   [/(^|\/)id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/, 'SSH key'],
   [/(^|\/)appsettings\.(Development|Local)\.json$/i, 'local appsettings (use user-secrets)'],
+  [/(^|\/)(secrets?|[^/]+\.secrets?)\.ya?ml$/i, 'Kubernetes Secret manifest (create it with kubectl instead)'],
 ];
 
 const RULES = [
@@ -24,8 +29,12 @@ const RULES = [
   ['Private key block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ['JWT', /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/],
   ['Azure storage key', /AccountKey=[A-Za-z0-9+/=]{40,}/],
-  ['Connection string password', /\b(Password|Pwd)=(?![{$<])[^;"'\s]{4,}(;|["'])/i],
-  ['Hard-coded credential', /\b(api[_-]?key|secret|client[_-]?secret|passw(or)?d|access[_-]?token|auth[_-]?token)["']?\s*[:=]\s*["'](?!\$\{|<|your|changeme|example|xxx|placeholder)[^"'\s]{12,}["']/i],
+  // Connection strings: Password=value followed by ; or a quote or end of line (no spaces, so C# `x.Password = y` is ignored).
+  ['Connection string password', /(?<![A-Za-z0-9])(Password|Pwd)=(?![{$<])[^;"'\s]{4,}(;|["']|$)/i],
+  // Quoted values for credential-named keys, including prefixed names like DB_PASSWORD or "ApiKey".
+  ['Hard-coded credential', /(?<![A-Za-z0-9])(api[_-]?key|secret|client[_-]?secret|passw(or)?d|access[_-]?token|auth[_-]?token)["']?\s*[:=]\s*["'](?!\$|<|your|changeme|example|xxx|placeholder)[^"'\s]{8,}["']/i],
+  // Env, YAML and compose style: UPPER_SNAKE credential keys with unquoted values (POSTGRES_PASSWORD=..., API_TOKEN: ...).
+  ['Credential variable', /^\s*-?\s*[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|API_KEY|APIKEY|TOKEN)[A-Z0-9_]*\s*[:=]\s*["']?(?![$<{]|your|changeme|example|placeholder)[^\s"'#]{6,}/],
   ['UK mobile number', /(?<!\d)(\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}(?!\d)/],
 ];
 
@@ -34,9 +43,9 @@ const hits = [];
 
 let files = [];
 try {
-  files = git('diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z').split('\0').filter(Boolean);
+  files = git('diff', ...target, '--name-only', '--diff-filter=ACMR', '-z').split('\0').filter(Boolean);
 } catch (e) {
-  console.error(`secret-scan: could not read staged files: ${e.message}`);
+  console.error(`secret-scan: could not read changed files: ${e.message}`);
   process.exit(1);
 }
 
@@ -44,7 +53,7 @@ for (const f of files) {
   for (const [re, why] of BLOCKED_PATHS) if (re.test(f)) hits.push(`${f}: blocked path (${why})`);
 }
 
-const diff = git('diff', '--cached', '-U0', '--no-color', '--no-ext-diff', '--diff-filter=ACMR');
+const diff = git('diff', ...target, '-U0', '--no-color', '--no-ext-diff', '--diff-filter=ACMR');
 let file = null;
 let line = 0;
 for (const raw of diff.split('\n')) {
@@ -63,7 +72,7 @@ for (const raw of diff.split('\n')) {
 }
 
 if (hits.length) {
-  console.error('secret-scan: commit blocked. Possible secrets or private files are staged:');
+  console.error(`secret-scan: ${rangeIdx > -1 ? 'check failed' : 'commit blocked'}. Possible secrets or private files in the change:`);
   for (const h of hits) console.error(`  - ${h}`);
   console.error('Unstage them, move secrets to user-secrets or env vars, or add `secret-scan:allow` to a line that is a confirmed false positive.');
   process.exit(1);

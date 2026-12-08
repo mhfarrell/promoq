@@ -1,0 +1,22 @@
+name: CI
+
+# Backstop for the local pre-commit hook: scans every pull request's changes for secrets and private files,
+# so commits made without the hook (or with it bypassed) are still checked before merge.
+# Build and test jobs are added here once the application exists.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Scan the pull request's changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node .claude/hooks/secret-scan.mjs --range "origin/${BASE_REF}...HEAD"

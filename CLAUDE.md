@@ -23,10 +23,10 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 
 Disclosed non-Claude tools: Postman/Newman (API tests). Add any others here as they're used.
 
-Open decisions: Blazor render mode (Interactive Server assumed: one `src/ProMoq.Web` project serving UI and API); where the Docker image is hosted for the live URL (free tier).
+Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Open: where the Docker image is hosted for the live URL (free tier).
 
 ## Layout
-- `src/`: application projects (API, Blazor UI, domain, data)
+- `src/ProMoq.Web/`: the one application project (Blazor Interactive Server; serves UI and API). Keep it a single project; split only with a recorded reason
 - `tests/`: `*.UnitTests` and `*.IntegrationTests` (xUnit), `*.E2ETests` (Playwright + NUnit), `api/` (Postman)
 - `deploy/`: Dockerfiles, Kubernetes manifests; `.github/workflows/`: CI/CD
 - `.claude/`: project agents, skills, hooks (`settings.json` wires hooks)
@@ -47,8 +47,14 @@ Open decisions: Blazor render mode (Interactive Server assumed: one `src/ProMoq.
 Delegate by area; keep briefs short and ask for short reports. Never route work to non-Claude models.
 
 ## Reviews (`.claude/skills/`)
+**Independent review rule:** work is never validated in the context window that produced it.
+- Reviewers are fresh agents (never `fork`). Brief them only with the target, the diff command, a neutral one-line purpose taken from the PR or commit message, and the findings format. Don't include the author's reasoning, design rationale or what was already checked.
+- The author reports findings verbatim and doesn't dismiss them. Disagreements go to a fresh `senior-contrarian` or to Matt.
+- A fix to review findings is re-checked by another fresh review, not by the author's own tests.
+- The advisor sees the author's transcript, so it doesn't count as an independent review.
+
 - `/specialist-review [target]`: one area specialist; for single commits and small diffs.
-- `/deep-review [target]`: UI, tester and full-stack in parallel (several for large changes, max 6), then the senior contrarian, then the team lead decides. Writes `docs/evidence/reviews/`.
+- `/deep-review [target]`: UI, .NET, tester and full-stack in parallel (several for large changes, max 6), then the senior contrarian, then the team lead decides. Writes `docs/evidence/reviews/`.
 
 ## Hooks (`.claude/settings.json`)
 - **Secret check:** `.githooks/pre-commit` runs `.claude/hooks/secret-scan.mjs` on staged changes. Session start enables it (`core.hooksPath`). `git commit --no-verify` is blocked. Never bypass it; fix what it reports.

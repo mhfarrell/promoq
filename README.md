@@ -8,11 +8,10 @@ See `docs/spec/PROMOQ.md` for the spec.
 Requires Docker.
 
 ```sh
-cp .env.example .env        # then set POSTGRES_PASSWORD
 docker compose up --build   # app at http://localhost:8080
 ```
 
-The default `LLM_PROVIDER=Fake` serves canned questions, so it runs at zero cost with no API key.
+No configuration is needed. The default `LLM_PROVIDER=Fake` serves canned questions, so it runs at zero cost with no API key. The database isn't exposed outside Docker and uses a local-only default password. To override settings, `cp .env.example .env` and edit (`.env` is gitignored).
 
 _The live URL will be added here once deployed._
 
@@ -30,7 +29,7 @@ _The live URL will be added here once deployed._
 | API tests | Postman collection, run by Newman | Contract and smoke checks against a running API, including the deployed one |
 | Containers | Docker and Docker Compose | **How ProMoq runs.** The same image runs locally, in CI and when deployed; Compose adds Postgres (with pgvector) for one-command setup |
 | Orchestration | Kubernetes (skeleton only) | Manifests in `deploy/k8s/` show the path to Kubernetes and are validated in CI, but aren't deployed. One container and a database don't need an orchestrator, and hosted Kubernetes isn't free. See `deploy/k8s/README.md` |
-| CI/CD | GitHub Actions | Build, test, secret scan and image build on every pull request; Compose and Kubernetes config validated on change |
+| CI/CD | GitHub Actions | Now: secret scan on every pull request, and Compose and Kubernetes config validated on change. Planned once the app exists: build, tests and image build |
 
 ### How it was built
 Built with Claude Code as the primary tool, using Claude models only. The project's agent team, review skills and hooks are in `.claude/`, and the working rules are in `CLAUDE.md`.
