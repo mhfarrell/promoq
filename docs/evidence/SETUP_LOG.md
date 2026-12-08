@@ -145,7 +145,7 @@ A new fresh reviewer (briefed with `git diff 8a91d9c...a8a965a` and the commit m
 | low | Git accepts abbreviated options, so `--no-veri` skips the pre-push hook |
 | low | `git config --remove-section core`, `GIT_CONFIG_*` env variables and `env --unset=CLAUDECODE` still drop the hooks or the marker |
 | low | The tamper check runs on quoted text, so a commit message or `grep` mentioning the marker gets blocked |
-| low | Excluding URL values hides URL-shaped secrets (Slack webhooks, `postgres://user:pass@…`) |
+| low | Excluding URL values hides URL-shaped secrets (Slack webhooks, and database URLs with a password embedded after the user name) |
 | note | The REST merge pattern misses `$PR` variables. Branch protection with 0 approvals stops pushes, not merges, so it isn't authoritative for merges into `main` |
 
 **What three review rounds show:** every round of client-side text matching closed some bypasses and opened or exposed others. Text matching on shell commands can't be made complete. The fix that holds is **structural**: give Claude Code its own GitHub identity that has no right to merge into `main`, or require an approval that only Matt can give. That decision is Matt's.
