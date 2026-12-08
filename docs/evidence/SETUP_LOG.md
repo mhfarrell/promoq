@@ -168,6 +168,21 @@ Claude offered three options: a bot account (hard gate), best-effort guards, or 
   - they catch mistakes, not intent
 - **The rule that makes a soft gate workable:** Claude Code treats every guard as a hard rule and stops to ask Matt when one blocks legitimate work, rather than looking for a way round it.
 
+### Round 4: fresh re-check of the soft-gate fixes
+A fresh reviewer (briefed with `git diff 8a345a5...a39eea7` and the commit message only) returned **approve with fixes** and called the soft-gate write-up "accurate and clear". Its findings, as reported:
+
+| Severity | Finding |
+|---|---|
+| medium | `GIT_CONFIG_*` injection is **still open from PowerShell** (`$env:GIT_CONFIG_COUNT=…`). **This corrects the round-3 claim above that it was closed.** |
+| medium | The merge guard's new API checks read raw text, so a commit message or heredoc *mentioning* them is blocked. It blocked the reviewer's own test |
+| medium | A read-only GraphQL query for `baseRefName` (the way to confirm a PR targets `dev`) is blocked |
+| low | Quoted marker tampering (`env 'CLAUDECODE=' git push`) isn't caught. Not a regression |
+| low | `--field=base=main` (the `=` form) isn't caught, and re-targeting *at `dev`* is wrongly blocked |
+| low | Dropping `URL`/`URI` from the name exclusions flags harmless values like `AUTH_TOKEN_URL=/connect/token` |
+| note | The test counts in this log can't be checked, because the test files aren't committed |
+
+**Lesson:** by round 4 the findings have shifted from bypasses to **false positives that block legitimate work**. For a soft gate, those matter more, because a guard that gets in the way invites working round it. The note about uncommitted tests is fair: evidence should be re-runnable, not just claimed.
+
 ## Guardrails that held
 - **Permission classifier:** blocked Claude from downloading and running a validator binary locally. Claude didn't work around it; validation moved to CI, where it passed.
 - **Git rules:** every change after the first commit went through a PR; PR #1 is left for Matt to merge. The one direct push to `main` was the new repo's first commit, and the repo deletion was Matt's explicit instruction.
