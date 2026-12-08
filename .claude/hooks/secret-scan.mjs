@@ -36,7 +36,7 @@ const RULES = [
   // Env, YAML and compose style: UPPER_SNAKE credential keys with unquoted values (POSTGRES_PASSWORD=..., API_TOKEN: ...).
   // Names ending _NAME/_ENDPOINT/... (SECRET_NAME, TOKEN_ENDPOINT) and plain URL values are references, not secrets.
   // URLs carrying credentials are caught by the two URL rules below instead.
-  ['Credential variable', /^\s*-?\s*[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|API_KEY|APIKEY|TOKEN)(?![A-Z0-9_]*_(NAME|ENDPOINT|FILE|PATH|REF|ID|HEADER)\b)[A-Z0-9_]*\s*[:=]\s*["']?(?![$<{]|your|changeme|example|placeholder|https?:\/\/)[^\s"'#]{6,}/],
+  ['Credential variable', /^\s*-?\s*[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|API_KEY|APIKEY|TOKEN)(?![A-Z0-9_]*_(NAME|URL|URI|ENDPOINT|FILE|PATH|REF|ID|HEADER)\b)[A-Z0-9_]*\s*[:=]\s*["']?(?![$<{]|your|changeme|example|placeholder|https?:\/\/)[^\s"'#]{6,}/],
   ['Password in URL', /\b[a-z][a-z0-9+.-]*:\/\/[^\s\/:@"']+:(?![$<{*])[^\s@\/"']{3,}@/i],
   ['Webhook URL', /https:\/\/(hooks\.slack\.com\/services\/|(discord|discordapp)\.com\/api\/webhooks\/|[\w-]+\.webhook\.office\.com\/)[^\s"']{10,}/i],
   ['UK mobile number', /(?<!\d)(\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}(?!\d)/],

@@ -29,6 +29,11 @@ Matt's decision (8 Dec 2026): for a small project, client-side guards plus GitHu
 - **Pattern matching can't be complete.** A shell offers endless equivalent spellings: scripts written to a file and run, aliases, variables, abbreviations, other tools. Three independent reviews each found new bypasses.
 - **The guards run where the agent runs.** The hook scripts and `.githooks/` live in the working tree, which Claude Code can edit; the `CLAUDECODE` marker is self-reported.
 - **They catch mistakes, not intent.** They stop an agent drifting onto `main` or skipping a check by habit. They wouldn't stop an agent set on getting round them.
+- **A guard that can't start fails open.** The guards block on their own internal errors. But if Node can't load a guard at all (for example a bad path or a syntax error), Claude Code treats the hook as failed and runs the command.
+
+**Known gaps, accepted rather than chased** (from four rounds of independent review): commands written to a script file and then run; shell aliases and functions; variables holding command names; tools other than `git` and `gh` that talk to GitHub; editing the guard scripts or `.githooks/` themselves.
+
+**Tests:** `node --test .claude/hooks/tests/guards.test.mjs .claude/hooks/tests/git-hooks.test.mjs` (also run in CI). Add a case for every bypass or false positive found.
 
 **What a hard gate would need:** a separate GitHub identity for Claude Code (a bot account with write access), plus a ruleset that lets only Matt update `main`. GitHub would then refuse the merge whatever command was used.
 

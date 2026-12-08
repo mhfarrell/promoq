@@ -181,6 +181,19 @@ A fresh reviewer (briefed with `git diff 8a345a5...a39eea7` and the commit messa
 | low | Dropping `URL`/`URI` from the name exclusions flags harmless values like `AUTH_TOKEN_URL=/connect/token` |
 | note | The test counts in this log can't be checked, because the test files aren't committed |
 
+**Round 5 (Matt: "fix all that is worth fixing"):**
+- **All 6 findings and the note fixed:**
+  - The PowerShell `GIT_CONFIG_*` gap is closed.
+  - The merge guard checks only real `gh` invocations.
+  - Read-only queries and re-targeting at `dev` are allowed.
+  - Quoted marker tampering and the `--field=` form are caught.
+  - The URL-name exclusions are restored.
+- **Tests are now committed** in `.claude/hooks/tests/` and run in CI: 90 tests covering the guards, git hooks and secret scan. The guards were restructured so their logic is testable without GitHub, using a fake PR-base lookup rather than an override an agent could abuse.
+- **Two things Claude found while doing it:**
+  - **Possible silent skip:** the restructure could have made a guard skip its checks whenever the hook path was spelt differently. Claude checked 4 spellings and a live probe, and made the comparison case-insensitive.
+  - **A guard that can't start fails open.** Guards now block on their own internal errors, and the case they can't cover is documented.
+- **Known gaps listed in `CLAUDE.md`** as accepted rather than chased.
+
 **Lesson:** by round 4 the findings have shifted from bypasses to **false positives that block legitimate work**. For a soft gate, those matter more, because a guard that gets in the way invites working round it. The note about uncommitted tests is fair: evidence should be re-runnable, not just claimed.
 
 ## Guardrails that held

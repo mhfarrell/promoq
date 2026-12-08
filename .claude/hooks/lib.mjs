@@ -1,6 +1,19 @@
 // Shared helpers for the project's Claude Code hooks.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+// True when the module is the script node was started with (not imported by a test).
+// Compared via realpath and case-insensitively, so drive-letter case or slash style can't make a
+// guard silently skip its checks.
+export function isMain(moduleUrl) {
+  if (!process.argv[1]) return false;
+  const norm = (p) => {
+    try { p = realpathSync(p); } catch { /* keep as given */ }
+    return p.replace(/\\/g, '/').toLowerCase();
+  };
+  return norm(process.argv[1]) === norm(fileURLToPath(moduleUrl));
+}
 
 export const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 
