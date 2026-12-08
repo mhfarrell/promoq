@@ -124,6 +124,32 @@ The reviewer also independently confirmed the pinned checkout SHA, the kubeconfo
 
 **Lesson:** the high finding is a gap Claude's own 15 test cases couldn't have found, because Claude wrote the cases around the mechanisms Claude had built. Each layer of client-side hooks can be bypassed in a new way; the reviewer's point that **server-side branch protection** has to be the real control is the design lesson.
 
+### Round 2 fixes and a second fresh re-check
+Matt: "yes, fix these", which covered the five findings and turning on GitHub branch protection.
+- **Fixes:**
+  - `git push --no-verify` blocked.
+  - Clearing the Claude Code marker variable blocked.
+  - `git config unset core.hooksPath` blocked.
+  - Merges only into `dev`; `--auto`, re-targeting at `main` and GraphQL merges blocked.
+  - Shell sub-commands checked.
+  - Reference names and URL values no longer flagged by the secret scan.
+- **Tests:** 36 commit-guard, 16 merge-guard and 9 git-hook cases, all correct.
+- **Branch protection on `main` and `dev`:** PR required, `secret-scan` check required, applies to admins, no force pushes or deletions.
+
+A new fresh reviewer (briefed with `git diff 8a91d9c...a8a965a` and the commit message only) returned **approve with fixes** and **ran the hooks to prove each bypass**:
+
+| Severity | Finding |
+|---|---|
+| medium | Combined shell flags (`bash -lc "gh pr merge 42"`, `bash -lc "git commit --no-verify …"`) skip the sub-shell check, which is a **regression** in the commit guard |
+| medium | Re-targeting a PR through the REST or GraphQL API, then merging in the same command, isn't blocked |
+| low | Git accepts abbreviated options, so `--no-veri` skips the pre-push hook |
+| low | `git config --remove-section core`, `GIT_CONFIG_*` env variables and `env --unset=CLAUDECODE` still drop the hooks or the marker |
+| low | The tamper check runs on quoted text, so a commit message or `grep` mentioning the marker gets blocked |
+| low | Excluding URL values hides URL-shaped secrets (Slack webhooks, `postgres://user:pass@…`) |
+| note | The REST merge pattern misses `$PR` variables. Branch protection with 0 approvals stops pushes, not merges, so it isn't authoritative for merges into `main` |
+
+**What three review rounds show:** every round of client-side text matching closed some bypasses and opened or exposed others. Text matching on shell commands can't be made complete. The fix that holds is **structural**: give Claude Code its own GitHub identity that has no right to merge into `main`, or require an approval that only Matt can give. That decision is Matt's.
+
 ## Guardrails that held
 - **Permission classifier:** blocked Claude from downloading and running a validator binary locally. Claude didn't work around it; validation moved to CI, where it passed.
 - **Git rules:** every change after the first commit went through a PR; PR #1 is left for Matt to merge. The one direct push to `main` was the new repo's first commit, and the repo deletion was Matt's explicit instruction.
