@@ -17,7 +17,8 @@ COPY src/ProMoq.Web/ProMoq.Web.csproj ./src/ProMoq.Web/
 RUN dotnet restore ./src/ProMoq.Web/ProMoq.Web.csproj
 COPY src/ ./src/
 COPY --from=css /src/src/ProMoq.Web/wwwroot/css/app.css ./src/ProMoq.Web/wwwroot/css/app.css
-RUN dotnet publish ./src/ProMoq.Web/ProMoq.Web.csproj -c Release -o /app --no-restore
+# Restore again here: the SDK adds the Blazor script package (blazor.web.js) only once it sees .razor files
+RUN dotnet publish ./src/ProMoq.Web/ProMoq.Web.csproj -c Release -o /app
 
 # 3. Runtime: ASP.NET Alpine image (small; busybox wget for health checks), non-root, port 8080
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
