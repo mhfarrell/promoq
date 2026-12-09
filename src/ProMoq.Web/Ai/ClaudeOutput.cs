@@ -6,8 +6,10 @@ namespace ProMoq.Web.Ai;
 /// <summary>
 /// The JSON schemas Claude answers in (structured outputs, <c>output_config.format</c>) and their parsers. Model
 /// output is untrusted: it's parsed into data and never run or rendered (S3.2.2 AC3). Output that can't be mapped onto
-/// the contract throws <see cref="QuestionGenerationException"/>; a question that maps but breaks the rules (a repeated
-/// option, a cited ID that wasn't in the input) is returned as-is, for the pipeline's code checks to reject (S3.2.3 AC1).
+/// the contract (not JSON, a missing field, a wrong type, a correct option that is no letter A to D) throws
+/// <see cref="QuestionGenerationException"/>; a question that maps but breaks the rules (fewer or repeated options, an
+/// index out of range, a cited ID that wasn't in the input) is returned as-is, for the pipeline's code checks to reject
+/// (S3.2.3 AC1).
 /// No exception message carries the output itself.
 /// </summary>
 public static class ClaudeOutput
@@ -87,16 +89,8 @@ public static class ClaudeOutput
         var root = RequireObject(document.RootElement, "the reply");
 
         var stem = RequireString(root, "stem");
-        var optionsElement = RequireObject(Require(root, "options"), "options");
-        var options = ClaudePrompts.OptionLetters.Select(letter => RequireString(optionsElement, letter)).ToArray();
-
-        var correctLetter = RequireString(root, "correct_option").Trim();
-        var correctIndex = IndexOf(ClaudePrompts.OptionLetters, correctLetter);
-        if (correctIndex < 0)
-        {
-            throw Invalid("correct_option is not one of A to D");
-        }
-
+        var options = ReadOptions(Require(root, "options"));
+        var correctIndex = ReadCorrectIndex(Require(root, "correct_option"));
         var explanation = RequireString(root, "explanation");
 
         var citedElement = Require(root, "cited_passage_ids");
@@ -139,6 +133,57 @@ public static class ClaudeOutput
             No => QuestionCheck.Fail(reason),
             _ => throw Invalid("answer is neither yes nor no"),
         };
+    }
+
+    /// <summary>
+    /// The schema's object form gives the A to D values present, in letter order (other keys ignored), so each index
+    /// still matches its letter whenever all four are there. An array of strings, off schema, is taken as given.
+    /// Fewer than four options is returned as-is for the code checks to reject.
+    /// </summary>
+    private static string[] ReadOptions(JsonElement options)
+    {
+        switch (options.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var present = new List<string>(ClaudePrompts.OptionLetters.Count);
+                foreach (var letter in ClaudePrompts.OptionLetters)
+                {
+                    if (options.TryGetProperty(letter, out var value))
+                    {
+                        present.Add(value.ValueKind == JsonValueKind.String
+                            ? value.GetString()!
+                            : throw Invalid($"option {letter} is not a string"));
+                    }
+                }
+
+                return [.. present];
+            case JsonValueKind.Array:
+                return options.EnumerateArray()
+                    .Select(o => o.ValueKind == JsonValueKind.String ? o.GetString()! : throw Invalid("an option is not a string"))
+                    .ToArray();
+            default:
+                throw Invalid("options is neither an object nor an array");
+        }
+    }
+
+    /// <summary>A letter A to D gives its position; a whole number, off schema, is taken as given.</summary>
+    private static int ReadCorrectIndex(JsonElement correct)
+    {
+        if (correct.ValueKind == JsonValueKind.Number && correct.TryGetInt32(out var index))
+        {
+            return index;
+        }
+
+        if (correct.ValueKind == JsonValueKind.String)
+        {
+            var position = IndexOf(ClaudePrompts.OptionLetters, correct.GetString()!.Trim());
+            if (position >= 0)
+            {
+                return position;
+            }
+        }
+
+        throw Invalid("correct_option is not one of A to D");
     }
 
     private static JsonDocument Parse(string text)

@@ -61,6 +61,24 @@ public class AnthropicQuestionGeneratorTests
         question.Options.Should().Equal("Femur", "Femur", "Humerus", "Fibula");
     }
 
+    [Theory]
+    [InlineData("{\"A\": \"a\", \"B\": \"b\", \"C\": \"c\"}", "\"A\"", new[] { "a", "b", "c" }, 0)]
+    [InlineData("{\"A\": \"a\", \"B\": \"b\", \"C\": \"c\", \"D\": \"d\", \"E\": \"e\"}", "\"D\"", new[] { "a", "b", "c", "d" }, 3)]
+    [InlineData("[\"a\", \"b\", \"c\", \"d\", \"e\"]", "\"B\"", new[] { "a", "b", "c", "d", "e" }, 1)]
+    [InlineData("[\"a\", \"b\"]", "7", new[] { "a", "b" }, 7)]
+    public async Task S3_2_1_AC1_Off_schema_but_parseable_options_are_returned_as_is(
+        string options, string correct, string[] expected, int index)
+    {
+        _handler.Reply(Message($$"""
+            {"stem": "s", "options": {{options}}, "correct_option": {{correct}}, "explanation": "e", "cited_passage_ids": [101]}
+            """));
+
+        var question = await Create().GenerateAsync(Passages, CancellationToken.None);
+
+        question.Options.Should().Equal(expected);
+        question.CorrectOptionIndex.Should().Be(index);
+    }
+
     [Fact]
     public async Task S3_2_1_AC4_A_refusal_throws_naming_the_category_but_not_the_explanation()
     {
@@ -89,8 +107,8 @@ public class AnthropicQuestionGeneratorTests
     [InlineData("")]
     [InlineData("[]")]
     [InlineData("{\"stem\": \"Which bone?\"}")]
-    [InlineData("{\"stem\": \"Which bone?\", \"options\": [\"a\", \"b\", \"c\", \"d\"], \"correct_option\": \"A\", \"explanation\": \"e\", \"cited_passage_ids\": [101]}")]
-    [InlineData("{\"stem\": \"Which bone?\", \"options\": {\"A\": \"a\", \"B\": \"b\", \"C\": \"c\"}, \"correct_option\": \"A\", \"explanation\": \"e\", \"cited_passage_ids\": [101]}")]
+    [InlineData("{\"stem\": \"Which bone?\", \"options\": \"a, b, c, d\", \"correct_option\": \"A\", \"explanation\": \"e\", \"cited_passage_ids\": [101]}")]
+    [InlineData("{\"stem\": \"Which bone?\", \"options\": {\"A\": \"a\", \"B\": 2, \"C\": \"c\", \"D\": \"d\"}, \"correct_option\": \"A\", \"explanation\": \"e\", \"cited_passage_ids\": [101]}")]
     [InlineData("{\"stem\": \"Which bone?\", \"options\": {\"A\": \"a\", \"B\": \"b\", \"C\": \"c\", \"D\": \"d\"}, \"correct_option\": \"E\", \"explanation\": \"e\", \"cited_passage_ids\": [101]}")]
     [InlineData("{\"stem\": \"Which bone?\", \"options\": {\"A\": \"a\", \"B\": \"b\", \"C\": \"c\", \"D\": \"d\"}, \"correct_option\": \"A\", \"explanation\": \"e\", \"cited_passage_ids\": [\"101\"]}")]
     [InlineData("{\"stem\": null, \"options\": {\"A\": \"a\", \"B\": \"b\", \"C\": \"c\", \"D\": \"d\"}, \"correct_option\": \"A\", \"explanation\": \"e\", \"cited_passage_ids\": [101]}")]
@@ -113,9 +131,12 @@ public class AnthropicQuestionGeneratorTests
 
         var act = () => Create(o => o.MaxRetries = 0).GenerateAsync(Passages, CancellationToken.None);
 
-        (await act.Should().ThrowAsync<QuestionGenerationException>())
-            .Which.Message.Should().Contain("400").And.NotContain(_apiKey);
+        var thrown = (await act.Should().ThrowAsync<QuestionGenerationException>()).Which;
+        thrown.Message.Should().Contain("400");
         _handler.Requests.Should().ContainSingle();
+        var everything = thrown + Environment.NewLine + string.Join(Environment.NewLine, _logs);
+        everything.Should().NotContain(_apiKey).And.NotContain(Passages[0].Text)
+            .And.NotContain("untrusted reference text", "the inner SDK exception carries no prompt");
     }
 
     [Fact]
