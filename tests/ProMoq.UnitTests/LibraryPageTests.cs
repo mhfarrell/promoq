@@ -73,6 +73,7 @@ public sealed class LibraryPageTests : BunitContext
             .Should().Equal("Status: Ready", "Status: Failed (PDF is encrypted)"), TimeSpan.FromSeconds(5));
         var announcer = cut.Find("[data-testid=announcer]");
         announcer.GetAttribute("aria-live").Should().Be("polite");
+        announcer.GetAttribute("aria-atomic").Should().Be("true");
         announcer.TextContent.Should().Contain("a.pdf: Ready.").And.Contain("b.pdf: Failed (PDF is encrypted).");
     }
 
