@@ -64,12 +64,10 @@ public class PassageChunkerTests
     [Fact]
     public void Abbreviations_followed_by_lower_case_do_not_end_a_sentence()
     {
-        var filler = new string('x', 980);
-        var paragraph = $"See e.g. the {filler} end. Next sentence.";
+        // Split after "e.g.", the greedy packer would give ["First one here. See e.g.", "the end."].
+        var passages = PassageChunker.Split("First one here. See e.g. the end.", maxChars: 30);
 
-        var passages = PassageChunker.Split(paragraph);
-
-        passages.Should().Equal($"See e.g. the {filler} end.", "Next sentence.");
+        passages.Should().Equal("First one here.", "See e.g. the end.");
     }
 
     [Fact]
