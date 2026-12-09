@@ -37,3 +37,34 @@ The largest E1 subagents by input were:
 **For Matt (a guard; not edited):** the secret scan's high-entropy rule fires on identifiers such as long test method names. A rule that skips `[A-Za-z0-9_]+` identifiers in `.cs` method declarations, plus a test case for this false positive (as `CLAUDE.md` asks), would remove it at the source. Until then the naming rule in finding 2 works round it.
 
 **Review (PR #9):** one specialist review, approve with fixes, three lows: the naming rule named the wrong cause, the `git show` line didn't reach the review agents, and the text was copied into four files. All three were fixed by moving both lines once into `CLAUDE.md` with the scan's real trigger. The one bounded re-check confirmed those fixes and found one medium (no behaviour change): the advice to swap in rare letters raises entropy. It was fixed to "drop words or reuse letters already in the name" and merged with no further round, as the review-cycle cap requires.
+
+## 9 Dec 2026: E2 Study material
+
+**Sessions covered:** `efb5fc59` (the E2 block: build, deep review, fix round, capped re-check, merge of PR #11). This digest was the current session's, included because the block had finished. `41e67d1a` (a resumed copy of a digest already processed; nothing new except one 6-minute turn), `4887e5b1` (three one-off errors with no repeat: an `ls` exit code, a Docker check, a GitHub 503) and `6a7fe7c5` (empty) gave nothing to act on.
+
+| Session | Main: API calls | Main: cache read | Main: output | Subagents | Subagent input incl. cache | Subagent output |
+|---|---|---|---|---|---|---|
+| `efb5fc59` (E2) | 100 | 17.3M | 96.5k | 22 | 53.2M | 536.5k |
+
+| # | Finding (evidence) | Fix | File | Expected effect |
+|---|---|---|---|---|
+| 1 | The Agent tool's worktree isolation based both build agents on an old commit. Two launches (0.4M tokens) were wasted, then the worktrees were created by hand (`efb5fc59`: 2 aborted agents, each erroring at its HEAD check) | Create worktrees by hand, pass the path, have the agent confirm HEAD, never `git add -A` at the root | `CLAUDE.md` (Branching) | No wasted parallel launches |
+| 2 | One backend agent did the whole ingestion pipeline: 161 tool calls and 28.3M input tokens, about half the session's subagent input (`efb5fc59`) | Split build work to one feature per agent (about 50 tool calls or fewer) | `CLAUDE.md` (Agent team) | Large cut in build-agent input tokens |
+| 3 | Git Bash turned a `/c/…` argument into `C:\c\…` for a .NET probe program, a trial-and-error error in the backend agent (`efb5fc59`) | Pass `C:/…` paths to native programs | `CLAUDE.md` (Shell and naming) | Fewer path errors |
+| 4 | CLAUDE.md said CI runs build and test, so reviewers set a merge condition ("ubuntu test job green") that couldn't be met: CI has no .NET job (`efb5fc59`, merge step) | State what CI runs today, and how to prove Linux behaviour (the SDK container) | `CLAUDE.md` (Tech stack: Delivery) | No false merge conditions; no detour |
+| 5 | The orchestrator re-typed about 30 review findings into scratch files in 8 appends, and the two contrarian passes read 3.5M and 2.3M tokens re-reviewing whole diffs (`efb5fc59`) | Reviewers write findings to a scratchpad file and return a summary of at most 5 lines; the contrarian checks each finding at the lines it cites before looking for misses | `.claude/skills/deep-review/SKILL.md` | Less main-session output; smaller contrarian input |
+
+**Proposed to Matt, not applied (review rules):** the re-check of about 450 fix lines ran as a full `deep-review` (4 reviewers, the contrarian and the team lead, about 5.7M tokens) because the fixes spanned several areas. For fix sets under about 500 lines, one `specialist-review` per area, without the contrarian and team-lead passes, would likely be enough.
+
+**For Matt (out of scope for /learn):** add a .NET build and test job to CI (E6).
+
+The memory note on the worktree base was removed, because `CLAUDE.md` now records it.
+
+**Review (PR #12):** one specialist review (fullstack), approve with fixes. Findings and fixes:
+- **Medium, changes behaviour:** the skill told reviewers and the read-only contrarian to write files their definitions forbid. Fix: reviewer definitions gain a single exception for the findings file the brief names, the brief says "must not edit project files", and the contrarian stays read-only and returns its output inline for the orchestrator to save.
+- **Low:** the scratchpad was ambiguous. Fix: "the orchestrator's scratchpad, absolute path".
+- **Low:** concatenated findings weren't numbered. Fix: reviewer-tagged headings, then the orchestrator numbers `F#`.
+- **Low:** `.claude/worktrees/` wasn't ignored. Fix: added to `.gitignore`, and the `git add -A` caveat dropped.
+- **Low:** the CI line was inaccurate (`deploy-config` is path-filtered) and would go stale. Fix: reworded, with a note in BACKLOG E6 to update it when the .NET job lands.
+
+One bounded re-check of the fix commit follows.
