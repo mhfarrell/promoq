@@ -46,8 +46,8 @@ Matt's decision (8 Dec 2026): for a small project, client-side guards plus GitHu
 | UI | Blazor | components in `Components/`, code-behind `*.razor.cs` when logic grows, no secrets or prompts in client code |
 | Styling | Tailwind CSS | utility classes in markup; built by the Tailwind CLI as part of the build, output not hand-edited |
 | Data | PostgreSQL + Entity Framework Core (Npgsql) | code-first migrations, one migration per schema change, never edit an applied migration |
-| Unit / integration tests | xUnit + FluentAssertions + Moq | LLM provider always mocked; integration tests use `WebApplicationFactory` and a real Postgres (Testcontainers) |
-| End-to-end tests | Playwright for .NET on NUnit | main user journeys only; NUnit because Playwright ships first-party NUnit fixtures |
+| Unit / integration tests | xUnit + FluentAssertions + Moq | FluentAssertions for every assertion (no `Assert.*`), pinned to 7.x because v8 needs a paid licence for commercial use; LLM provider always mocked; integration tests use `WebApplicationFactory` and a real Postgres (Testcontainers) |
+| End-to-end tests | Playwright for .NET on NUnit, with FluentAssertions | main user journeys only; NUnit because Playwright ships first-party NUnit fixtures; Playwright's own `Expect(...)` for page state (it auto-waits), FluentAssertions for everything else |
 | API tests | Postman collection, run in CI with Newman | collection and environment files in `tests/api/`, no secrets in them |
 | Delivery | Docker + Compose (how it runs), GitHub Actions | `deploy/docker/Dockerfile`, `compose.yaml`; CI: build, test, lint, secret scan, image build; deploy must stay zero-cost |
 | Kubernetes | Skeleton only in `deploy/k8s/` | validated in CI (kustomize + kubeconform), never deployed; always pass `--context kind-promoq`, never the default kube context |
