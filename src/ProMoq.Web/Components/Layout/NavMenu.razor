@@ -1,6 +1,8 @@
 @* Main navigation as plain anchors: each link is its own tab stop, even before the circuit starts.
    (FluentNav 5.1.0 uses a roving tabindex: every item is rendered tabindex="-1" and its script then
-   leaves one tabbable, so tabbing can't reach every link.) Colours use Fluent's theme tokens. *@
+   leaves one tabbable, so tabbing can't reach every link.) Colours, underline, hover and the active state are
+   in NavMenu.razor.css, unlayered, so they beat Fluent's unlayered `a` rule; Tailwind utilities sit in a
+   layer and would lose to it. *@
 <nav aria-label="Main">
     <ul class="m-0 flex list-none flex-wrap gap-1 p-2 md:flex-col">
         @foreach (var item in Items)
@@ -17,8 +19,7 @@
         [("Library", "library"), ("New mock", "mocks/new"), ("Results", "results")];
 
     private const string LinkClass =
-        "nav-link block rounded px-3 py-2 no-underline text-(--colorNeutralForeground1) " +
-        "hover:bg-(--colorNeutralBackground1Hover) [&.active]:font-semibold [&.active]:bg-(--colorNeutralBackground1Selected) " +
+        "nav-link block rounded px-3 py-2 " +
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid " +
         "focus-visible:outline-[var(--colorStrokeFocus2,CanvasText)]";
 }
