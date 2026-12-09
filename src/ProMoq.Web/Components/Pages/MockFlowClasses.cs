@@ -6,9 +6,12 @@ namespace ProMoq.Web.Components.Pages;
 /// </summary>
 internal static class MockFlowClasses
 {
-    /// <summary>The panel around each view: a Fluent border, surface and shadow.</summary>
+    /// <summary>
+    /// The panel around each view: a Fluent border, surface and shadow. <c>wrap-anywhere</c> is inherited, so any long
+    /// unbroken word inside (server reasons, stems, options) wraps instead of scrolling sideways at 360px.
+    /// </summary>
     public const string Panel =
-        "min-w-0 max-w-3xl rounded-[var(--borderRadiusLarge)] border border-solid border-[var(--colorNeutralStroke2)] " +
+        "min-w-0 max-w-3xl wrap-anywhere rounded-[var(--borderRadiusLarge)] border border-solid border-[var(--colorNeutralStroke2)] " +
         "bg-[var(--colorNeutralBackground1)] p-4 shadow-[var(--shadow4)] sm:p-6";
 
     /// <summary>Focus ring for plain links and inputs, in the Fluent focus colour.</summary>

@@ -377,7 +377,10 @@ public sealed class NewMockPageTests : BunitContext
 
         cut.FindAll("h1").Should().ContainSingle().Which.TextContent.Should().Be("New mock");
         cut.Find("[data-testid=page-header] [data-testid=page-description]").TextContent.Should().NotBeEmpty();
-        cut.Find("[data-testid=section-heading]").TagName.Should().BeEquivalentTo("h2");
+        var heading = cut.Find("[data-testid=section-heading]");
+        heading.TagName.Should().BeEquivalentTo("h2");
+        // Long unbroken words wrap at 360px: the panel's overflow-wrap is inherited by everything in it.
+        heading.ParentElement!.ClassList.Should().Contain("wrap-anywhere").And.Contain("border-solid");
     }
 
     [Theory]
