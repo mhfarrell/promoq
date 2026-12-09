@@ -43,6 +43,13 @@ spec:
                 secretKeyRef:
                   name: promoq-secrets
                   key: LLM_API_KEY
+                  optional: true
+            - name: Embedding__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: promoq-secrets
+                  key: VOYAGE_API_KEY
+                  optional: true
             - name: ConnectionStrings__Default
               value: Host=promoq-db;Port=5432;Database=promoq;Username=promoq;Password=$(POSTGRES_PASSWORD)
           readinessProbe:

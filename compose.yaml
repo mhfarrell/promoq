@@ -14,6 +14,11 @@ services:
       ConnectionStrings__Default: Host=db;Port=5432;Database=promoq;Username=promoq;Password=${POSTGRES_PASSWORD:-promoq-local-only}
       Llm__Provider: ${LLM_PROVIDER:-Fake}
       Llm__ApiKey: ${LLM_API_KEY:-}
+      Llm__Model: ${LLM_MODEL:-claude-opus-5-5}
+      Embedding__Provider: ${EMBEDDING_PROVIDER:-Fake}
+      Embedding__ApiKey: ${VOYAGE_API_KEY:-}
+      Embedding__Model: ${VOYAGE_MODEL:-voyage-4}
+      Embedding__Dimensions: ${EMBEDDING_DIMENSIONS:-1024}
     depends_on:
       db:
         condition: service_healthy

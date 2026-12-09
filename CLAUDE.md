@@ -43,22 +43,23 @@ Matt's decision (8 Dec 2026): for a small project, client-side guards plus GitHu
 | Layer | Choice | Conventions |
 |---|---|---|
 | Backend | C# on current LTS .NET, ASP.NET Core | nullable on, async with `CancellationToken`, ProblemDetails errors, secrets via user-secrets / env vars |
-| UI | Blazor | components in `Components/`, code-behind `*.razor.cs` when logic grows, no secrets or prompts in client code |
-| Styling | Tailwind CSS | utility classes in markup; built by the Tailwind CLI as part of the build, output not hand-edited |
-| Data | PostgreSQL + Entity Framework Core (Npgsql) | code-first migrations, one migration per schema change, never edit an applied migration |
-| Unit / integration tests | xUnit + FluentAssertions + Moq | FluentAssertions for every assertion (no `Assert.*`), pinned to 7.x because v8 needs a paid licence for commercial use; LLM provider always mocked; integration tests use `WebApplicationFactory` and a real Postgres (Testcontainers) |
+| UI | Blazor Interactive Server + Fluent UI Blazor | components in `Components/`, code-behind `*.razor.cs` when logic grows, no secrets or prompts in client code |
+| Styling | Tailwind CSS | Fluent UI owns components and theming, Tailwind only layout and spacing; utility classes in markup; built by the Tailwind CLI as part of the build, output not hand-edited |
+| Data | PostgreSQL + pgvector + Entity Framework Core (Npgsql) | code-first migrations, one migration per schema change, never edit an applied migration |
+| Unit / integration tests | xUnit + FluentAssertions + Moq | FluentAssertions for every assertion (no `Assert.*`), pinned to 7.x because v8 needs a paid licence for commercial use; both AI providers (Claude, Voyage) always Fake or mocked here, real only in the AI evaluation suite; integration tests use `WebApplicationFactory` and a real Postgres (Testcontainers) |
+| AI providers | Claude (generation, validation) and Voyage AI (embeddings) | behind `IQuestionGenerator` and `IEmbeddingProvider`; `Fake` implementations for tests and keyless runs; no AI calls after a mock is generated |
+| AI evaluation | Real-provider suite, run on demand (not in CI) | retrieval, accuracy, citation validity, ambiguity, prompt injection; results to `docs/evidence/` |
 | End-to-end tests | Playwright for .NET on NUnit, with FluentAssertions | main user journeys only; NUnit because Playwright ships first-party NUnit fixtures; Playwright's own `Expect(...)` for page state (it auto-waits), FluentAssertions for everything else |
-| API tests | Postman collection, run in CI with Newman | collection and environment files in `tests/api/`, no secrets in them |
 | Delivery | Docker + Compose (how it runs), GitHub Actions | `deploy/docker/Dockerfile`, `compose.yaml`; CI: build, test, lint, secret scan, image build; deploy must stay zero-cost |
 | Kubernetes | Skeleton only in `deploy/k8s/` | validated in CI (kustomize + kubeconform), never deployed; always pass `--context kind-promoq`, never the default kube context |
 
-Disclosed non-Claude tools: Postman/Newman (API tests). Add any others here as they're used.
+Disclosed non-Claude tools: Voyage AI (embedding model used by the app at runtime, not for building it). Add any others here as they're used.
 
 Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Open: where the Docker image is hosted for the live URL (free tier).
 
 ## Layout
 - `src/ProMoq.Web/`: the one application project (Blazor Interactive Server; serves UI and API). Keep it a single project; split only with a recorded reason
-- `tests/`: `*.UnitTests` and `*.IntegrationTests` (xUnit), `*.E2ETests` (Playwright + NUnit), `api/` (Postman)
+- `tests/`: `*.UnitTests` and `*.IntegrationTests` (xUnit), `*.E2ETests` (Playwright + NUnit), `*.AiEvals` (real-provider evaluation suite)
 - `deploy/`: Dockerfiles, Kubernetes manifests; `.github/workflows/`: CI/CD
 - `.claude/`: project agents, skills, hooks (`settings.json` wires hooks)
 - `docs/spec/`: specs and plans; `docs/playbooks/`: reusable team workflows; `docs/evidence/`: interview evidence

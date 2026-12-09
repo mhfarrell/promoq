@@ -16,7 +16,7 @@ Test strategy and the test suites: unit, integration (API contracts) and a thin 
 | Unit | xUnit, FluentAssertions, Moq | `tests/*.UnitTests` |
 | Integration | xUnit, `WebApplicationFactory`, Testcontainers Postgres | `tests/*.IntegrationTests` |
 | End-to-end | Playwright for .NET on NUnit (`PageTest` fixtures), FluentAssertions | `tests/*.E2ETests` |
-| API contract | Postman collection run by Newman | `tests/api/` |
+| AI evaluation | Real Claude and Voyage, run on demand (never in CI) | `tests/*.AiEvals/` |
 
 Don't mix frameworks within a project: xUnit for unit and integration tests, NUnit only for the Playwright project.
 Use FluentAssertions for every assertion in every test project (pinned to 7.x; v8 needs a paid licence), never `Assert.*` or `ClassicAssert.*`. In Playwright tests, use Playwright's `Expect(...)` for page state because it auto-waits, and FluentAssertions for everything else.
