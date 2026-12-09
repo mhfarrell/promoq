@@ -95,7 +95,9 @@ public sealed class SourcePageTests : BunitContext
 
         var cut = Render<Source>(p => p.Add(s => s.PassageId, "5"));
 
-        cut.Find("[data-testid=load-error]").TextContent.Should().Contain("Couldn't load this source");
+        var error = cut.Find("[data-testid=load-error]");
+        error.GetAttribute("role").Should().Be("alert");
+        error.TextContent.Should().Contain("Couldn't load this source");
         cut.Markup.Should().NotContain(Sentinel).And.NotContain("Something went wrong");
     }
 

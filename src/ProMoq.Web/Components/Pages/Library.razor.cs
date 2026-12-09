@@ -87,7 +87,10 @@ public sealed partial class Library : IDisposable
             _uploading = false;
         }
 
-        _announcement = $"Upload finished: {_uploads.Count(u => u.Accepted)} of {_uploads.Count} files accepted.";
+        // Rejections are announced with their reasons, since the per-file rows aren't a live region.
+        var rejected = _uploads.Where(u => !u.Accepted).Select(u => $"{u.FileName}: {u.Message}.");
+        var summary = $"Upload finished: {_uploads.Count(u => u.Accepted)} of {_uploads.Count} files accepted.";
+        _announcement = string.Join(" ", rejected.Prepend(summary));
         await LoadAsync();
     }
 
@@ -181,6 +184,12 @@ public sealed partial class Library : IDisposable
             {
                 await InvokeAsync(async () =>
                 {
+                    // Skipped during a batch (the list reloads when it ends), so listing never overlaps an upload.
+                    if (_uploading)
+                    {
+                        return;
+                    }
+
                     await LoadAsync();
                     StateHasChanged();
                 });

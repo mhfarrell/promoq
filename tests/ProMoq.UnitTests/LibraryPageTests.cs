@@ -101,6 +101,21 @@ public sealed class LibraryPageTests : BunitContext
     }
 
     [Fact]
+    public async Task DisposeStopsPolling()
+    {
+        _lists.Enqueue([Doc("a.pdf", 2, DocumentStatus.Processing)]);
+        var cut = Render<Library>(p => p.Add(l => l.RefreshInterval, TimeSpan.FromMilliseconds(10)));
+        cut.WaitForAssertion(() => _library.Invocations.Count(i => i.Method.Name == "ListAsync").Should().BeGreaterThan(1));
+
+        await DisposeComponentsAsync();
+        await Task.Delay(50);
+        var calls = _library.Invocations.Count(i => i.Method.Name == "ListAsync");
+        await Task.Delay(150);
+
+        _library.Invocations.Count(i => i.Method.Name == "ListAsync").Should().Be(calls);
+    }
+
+    [Fact]
     public async Task S211_AC3_OneFailsOthersSucceed()
     {
         _library.Setup(l => l.UploadAsync("ok.pdf", It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
@@ -118,7 +133,8 @@ public sealed class LibraryPageTests : BunitContext
         cut.FindAll("[data-testid=upload-outcome]").Select(o => o.TextContent).Should()
             .Equal("Uploaded", "Couldn't upload this file. Try again.", "PDF files only", "Uploaded");
         cut.Markup.Should().NotContain(Sentinel).And.NotContain(nameof(InvalidOperationException));
-        cut.Find("[data-testid=announcer]").TextContent.Should().Contain("2 of 4 files accepted");
+        cut.Find("[data-testid=announcer]").TextContent.Should().Contain("2 of 4 files accepted")
+            .And.Contain("boom.pdf: Couldn't upload this file. Try again.").And.Contain("fake.pdf: PDF files only.");
     }
 
     [Fact]
@@ -147,7 +163,9 @@ public sealed class LibraryPageTests : BunitContext
         var files = Enumerable.Range(1, UploadLimits.MaxFilesPerBatch + 1).Select(i => File($"f{i}.pdf")).ToArray();
         await Choose(cut, files);
 
-        cut.Markup.Should().Contain("Choose up to 10 files at a time");
+        var error = cut.Find("[data-testid=batch-error]");
+        error.GetAttribute("role").Should().Be("alert");
+        error.TextContent.Should().Contain("Choose up to 10 files at a time");
         files.Should().OnlyContain(f => !f.Opened);
         _library.Verify(l => l.UploadAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -179,7 +197,9 @@ public sealed class LibraryPageTests : BunitContext
 
         var cut = Render<Library>();
 
-        cut.Find("[data-testid=load-error]").TextContent.Should().Contain("Couldn't load your documents");
+        var error = cut.Find("[data-testid=load-error]");
+        error.GetAttribute("role").Should().Be("alert");
+        error.TextContent.Should().Contain("Couldn't load your documents");
         cut.Markup.Should().NotContain(Sentinel);
 
         cut.FindAll("fluent-button").Single(b => b.TextContent.Trim() == "Try again").Click();

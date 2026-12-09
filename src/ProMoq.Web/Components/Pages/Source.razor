@@ -23,7 +23,7 @@
 
     case LoadState.Error:
         <h1 class="mb-4">Source</h1>
-        <div data-testid="load-error">
+        <div role="alert" data-testid="load-error">
             <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">Couldn't load this source. Try again in a moment.</FluentMessageBar>
             <FluentButton Class="mt-2" Appearance="ButtonAppearance.Outline" OnClick="RetryAsync">Try again</FluentButton>
         </div>

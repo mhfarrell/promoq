@@ -23,7 +23,7 @@
 
     @if (_batchError is not null)
     {
-        <div class="mt-3">
+        <div role="alert" class="mt-3" data-testid="batch-error">
             <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@_batchError</FluentMessageBar>
         </div>
     }
@@ -48,7 +48,7 @@
 
     @if (_loadError is not null)
     {
-        <div class="mb-3" data-testid="load-error">
+        <div role="alert" class="mb-3" data-testid="load-error">
             <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_loadError</FluentMessageBar>
             <FluentButton Class="mt-2" Appearance="ButtonAppearance.Outline" OnClick="RetryLoadAsync">Try again</FluentButton>
         </div>
