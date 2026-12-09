@@ -53,7 +53,7 @@ New mock (N questions) ─► pick N random seed passages across all docs    │
 | `EMBEDDING_PROVIDER` | `Fake` or `Voyage` | `Fake` |
 | `VOYAGE_API_KEY` | Voyage AI API key | empty |
 | `VOYAGE_MODEL` | Voyage model | `voyage-4` |
-| `EMBEDDING_DIMENSIONS` | Vector size. Fixed by the database migration: the app refuses to start if this differs from the migration's vector column size | `1024` |
+| `EMBEDDING_DIMENSIONS` | Vector size. Fixed by the database migration: the app refuses to start if this differs from the vector size declared in the EF model (and its migration) | `1024` |
 
 With both providers on `Fake`, the app runs end to end with no keys and no cost, which is what the tests and CI use.
 

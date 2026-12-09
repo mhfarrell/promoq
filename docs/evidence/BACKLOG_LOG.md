@@ -71,8 +71,8 @@ Two fresh `fullstack-developer` reviewers (Opus, medium), each briefed only with
 Each set of fixes went to a new fresh reviewer, briefed with only the fix commit's diff and its commit message.
 
 **PR #4: approve.** Three low findings, all fixed:
-- The Kubernetes secret references weren't optional, so an existing kind setup without a Voyage key would fail to start even with the Fake provider. Fix: `optional: true`; the app's own start-up check still reports a missing key when a real provider is chosen.
-- The dimension check didn't say what happens on a fresh database before migrations run. Fix: it now checks against the size declared in the EF model.
+- The Kubernetes secret references weren't optional, so an existing kind setup without a Voyage key would fail to start even with the Fake provider. Fix: `optional: true`. The spec (S1.2.1) requires the app, once built, to stop at start-up when a real provider has no key, so the check moves into the app.
+- The dimension check didn't say what happens on a fresh database before migrations run. Fix: the acceptance criterion now checks against the size declared in the EF model.
 - One sentence was unclear. Reworded. A note about documenting the new settings in the README was also done.
 
 **PR #5: approve with fixes**, found by trying inputs:
@@ -82,6 +82,12 @@ Each set of fixes went to a new fresh reviewer, briefed with only the fix commit
 | low | Short code values with a digit (`voyageKey = settings2.Key;`) were still flagged | 20+ characters, also stops at `)` and `;` |
 | low | A docs slug with a digit (`pa-…-v3`) was flagged, and a digit-free key was missed | The `pa-` rule now needs mixed case, which slugs never have |
 | note | `bearer` in lower case wasn't matched | Fixed |
+
+**Final bounded re-checks** (scoped to the latest fix commit only):
+- **PR #4: approve with fixes.** Two low wording points. This log had described the start-up checks as if they already existed; they are acceptance criteria, and the app isn't built yet. The config table and the criterion also named different sources for the vector size. Both reworded.
+- **PR #5: approve with fixes.** It confirmed the minified-JSON fix works and that long data URIs still pass. Two low points: lower-case `bearer` flagged prose such as "bearer authentication/authorization", and upper-case `BEARER` was missed. Fixed: any case of the scheme, but lower case needs a digit in the token. Tests added; 105/105 pass and full-tree scans are clean.
+
+These last two small fixes were checked by tests, not by another fresh review. Matt had directed "fix them all then merge", and each round's findings were shrinking (medium → low → wording).
 
 **Lesson:** Claude's first fix for a finding had its own gap (minified JSON). That's why the repo rule sends fixes to another fresh review instead of trusting the author's tests, which passed every time.
 
