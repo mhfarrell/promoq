@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { digest } from '../../skills/learn/digest.mjs';
+import { digest, resolveTranscript } from '../../skills/learn/digest.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 let dir;
@@ -63,6 +63,15 @@ test('digest: includes subagents with their type, tokens and hook blocks', () =>
   const md = digest(transcript);
   assert.match(md, /\| tester \| review tests \| claude-opus-5-5 \| 1 \| 1110 \| 5 \| 1 \|/);
   assert.match(md, /tester \/ review tests: Read: `a\.cs` → denied by PreToolUse hook/);
+});
+
+test('resolveTranscript: a bare session id finds its transcript; paths pass through', () => {
+  const other = join(dir, 'sess-0.jsonl');
+  assert.equal(resolveTranscript('sess-1', [other, transcript]), transcript);
+  assert.equal(resolveTranscript('sess-1.jsonl', [transcript]), transcript);
+  assert.equal(resolveTranscript('sess-9', [other]), join(dir, 'sess-9.jsonl'));
+  assert.equal(resolveTranscript(transcript, []), transcript);
+  assert.equal(resolveTranscript(undefined, [transcript]), undefined);
 });
 
 const runHook = (input, project) =>

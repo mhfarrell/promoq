@@ -193,13 +193,20 @@ export function projectTranscripts(projectDir = process.cwd()) {
     .sort((x, y) => statSync(y).mtimeMs - statSync(x).mtimeMs);
 }
 
+// A path is used as given; a bare session id is looked up among the project's transcripts.
+export function resolveTranscript(arg, list) {
+  if (!arg || existsSync(arg) || /[\\/]/.test(arg)) return arg;
+  const id = arg.replace(/\.jsonl$/, '');
+  return list.find((p) => basename(p, '.jsonl') === id) || (list[0] ? join(dirname(list[0]), `${id}.jsonl`) : arg);
+}
+
 if (process.argv[1] && basename(process.argv[1]) === 'digest.mjs') {
   const args = process.argv.slice(2);
   const outIdx = args.indexOf('--out');
   const out = outIdx >= 0 ? args[outIdx + 1] : null;
   const target = args.find((x, i) => !x.startsWith('--') && (outIdx < 0 || i !== outIdx + 1));
   const list = projectTranscripts(process.env.CLAUDE_PROJECT_DIR || process.cwd());
-  const path = target || (args.includes('--latest') ? list[0] : list[1]);
+  const path = resolveTranscript(target, list) || (args.includes('--latest') ? list[0] : list[1]);
   if (!path || !existsSync(path)) {
     console.error('No transcript found. Pass a path to a session .jsonl.');
     process.exit(1);
