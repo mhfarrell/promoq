@@ -56,6 +56,26 @@ public class RateLimitTests(PostgresAppFactory factory)
     }
 
     [Fact]
+    [Trait("Story", "S2.2.4 AC1")]
+    public async Task S2_2_4_AC1_Retry_kept_after_429()
+    {
+        // Batch two: a 429 (waited out), then a 400 (a real failure), then S2.2.2's one retry, which succeeds.
+        var voyage = new StubVoyage(call => call switch
+        {
+            2 => StubVoyage.RateLimited(retryAfterSeconds: 5),
+            3 => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{}") },
+            _ => null,
+        });
+        using var host = WithVoyage(voyage, new InstantTimeProvider());
+
+        var id = await host.Services.UploadAcceptedAsync("retry-kept.pdf", DocumentTestSupport.ProsePdf(4, seed: 413));
+        var summary = await host.Services.WaitUntilDoneAsync(id);
+
+        summary.Status.Should().Be(DocumentStatus.Ready);
+        voyage.Calls.Should().Be(4, "batch one, then batch two's 429, its 400, and its one retry");
+    }
+
+    [Fact]
     [Trait("Story", "S2.2.4 AC1 AC2")]
     public async Task S2_2_4_AC2_No_retry_then_fails()
     {
