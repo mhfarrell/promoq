@@ -61,7 +61,7 @@ public class AiConfigurationValidatorTests
     {
         Errors(embedding: new EmbeddingOptions { Dimensions = configured })
             .Should().ContainSingle().Which.Should()
-            .Contain("EMBEDDING_DIMENSIONS")
+            .Contain($"EMBEDDING_DIMENSIONS is {configured}")
             .And.Contain(configured.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .And.Contain(PassageModel.EmbeddingDimensions.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }

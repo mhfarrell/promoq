@@ -41,6 +41,22 @@ public class FakeEmbeddingProviderTests
     }
 
     [Fact]
+    public async Task S1_2_1_AC2_Given_femur_at_4_dimensions_then_the_vector_matches_the_golden_values()
+    {
+        // Captured once from the implementation: any change to the hash, seed or generator changes them,
+        // which would silently re-key every stored Fake embedding.
+        float[] golden = [0.675122917f, -0.414824963f, 0.195422485f, -0.577874839f];
+
+        var vector = (await Create(4).EmbedAsync(["femur"], EmbeddingInputType.Document, CancellationToken.None))[0];
+
+        vector.Should().HaveCount(golden.Length);
+        for (var i = 0; i < golden.Length; i++)
+        {
+            vector[i].Should().BeApproximately(golden[i], 1e-6f, $"component {i}");
+        }
+    }
+
+    [Fact]
     public async Task Different_texts_give_different_unit_vectors_in_input_order()
     {
         var vectors = await Create().EmbedAsync(["femur", "tibia", "femur"], EmbeddingInputType.Document, CancellationToken.None);

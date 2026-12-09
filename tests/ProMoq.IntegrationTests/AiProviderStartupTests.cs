@@ -44,6 +44,19 @@ public class AiProviderStartupTests(PostgresAppFactory factory)
     }
 
     [Fact]
+    public void S1_2_1_AC4_Given_no_reachable_database_then_the_dimension_check_still_stops_startup()
+    {
+        // Port 1 refuses connections: if migrations ran first, startup would fail on the database instead.
+        var failure = StartupFailure(new()
+        {
+            ["ConnectionStrings:Default"] = "Host=127.0.0.1;Port=1;Timeout=1",
+            ["Embedding:Dimensions"] = "512",
+        });
+
+        failure.Should().BeOfType<AiConfigurationException>().Which.Message.Should().Contain("512");
+    }
+
+    [Fact]
     public void S1_2_1_Config_Given_Anthropic_with_a_key_when_the_app_starts_then_it_stops_as_not_available_yet()
     {
         var failure = StartupFailure(new() { ["Llm:Provider"] = "Anthropic", ["Llm:ApiKey"] = _llmKey });
@@ -67,13 +80,18 @@ public class AiProviderStartupTests(PostgresAppFactory factory)
         everything.Should().NotContain(_llmKey).And.NotContain(_voyageKey);
     }
 
-    [Fact]
-    public async Task S1_2_1_AC5_When_the_home_page_renders_then_no_key_model_or_provider_output_reaches_the_browser()
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/library")]
+    [InlineData("/mocks/new")]
+    [InlineData("/results")]
+    [InlineData("/Error")]
+    public async Task S1_2_1_AC5_When_a_page_renders_then_no_key_model_or_provider_output_reaches_the_browser(string path)
     {
         using var app = WithFakesAndKeys(new CapturingLoggerProvider());
         using var client = app.CreateClient();
 
-        var html = await client.GetStringAsync("/");
+        var html = await client.GetStringAsync(path);
 
         html.Should().Contain("ProMoq", "the page rendered");
         html.Should().NotContain(_llmKey).And.NotContain(_voyageKey)
