@@ -15,7 +15,7 @@ using ProMoq.Web.Ai;
 
 namespace ProMoq.UnitTests;
 
-[Trait("Story", "S2.2.2")]
+[Trait("Story", "S2.2.2 AC1 AC2")]
 public class VoyageEmbeddingProviderTests
 {
     private const int Dimensions = 4;

@@ -3,7 +3,7 @@ using ProMoq.Web.Ai;
 
 namespace ProMoq.UnitTests;
 
-[Trait("Story", "S2.2.2")]
+[Trait("Story", "S2.2.2 AC2")]
 public class EmbeddingChecksTests
 {
     [Fact]

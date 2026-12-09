@@ -4,7 +4,7 @@ using ProMoq.Web.Documents;
 
 namespace ProMoq.UnitTests;
 
-[Trait("Story", "S2.1.2")]
+[Trait("Story", "S2.1.2 AC4")]
 public class DocumentNamesTests
 {
     [Fact]

@@ -4,7 +4,7 @@ using ProMoq.Web.Documents;
 
 namespace ProMoq.UnitTests;
 
-[Trait("Story", "S2.2.1")]
+[Trait("Story", "S2.2.1 AC2 AC3")]
 public class PassageChunkerTests
 {
     private const int Max = PassageChunker.DefaultMaxChars;

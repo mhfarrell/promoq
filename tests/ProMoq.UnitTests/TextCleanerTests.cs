@@ -3,7 +3,7 @@ using ProMoq.Web.Documents;
 
 namespace ProMoq.UnitTests;
 
-[Trait("Story", "S2.2.1")]
+[Trait("Story", "S2.2.1 AC1")]
 public class TextCleanerTests
 {
     // Built from code points so no invisible or unpaired character sits in the source.

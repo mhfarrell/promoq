@@ -5,7 +5,7 @@ using ProMoq.Web.Documents;
 
 namespace ProMoq.UnitTests;
 
-[Trait("Story", "S2.1.2")]
+[Trait("Story", "S2.1.2 AC1 AC2")]
 public sealed class UploadReceiverTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("promoq-receiver-").FullName;

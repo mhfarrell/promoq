@@ -15,7 +15,7 @@ public class DocumentSourceTests(PostgresAppFactory factory)
     private IServiceProvider Services => factory.Services;
 
     [Fact]
-    [Trait("Story", "S2.2.3")]
+    [Trait("Story", "S2.2.3 AC1")]
     public async Task A_passage_comes_with_its_page_neighbours_in_position_order()
     {
         // Page 2 holds three paragraphs too long to share a passage.
@@ -40,7 +40,7 @@ public class DocumentSourceTests(PostgresAppFactory factory)
     }
 
     [Theory]
-    [Trait("Story", "S2.2.3")]
+    [Trait("Story", "S2.2.3 AC3")]
     [InlineData(long.MaxValue)]
     [InlineData(0)]
     [InlineData(-1)]
@@ -50,7 +50,7 @@ public class DocumentSourceTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.2.2")]
+    [Trait("Story", "S2.2.2 AC3")]
     public async Task Only_passages_of_ready_documents_are_retrievable()
     {
         var ready = await Seed(DocumentStatus.Ready);

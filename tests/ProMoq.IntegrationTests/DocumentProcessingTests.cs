@@ -15,7 +15,7 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
     private IServiceProvider Services => factory.Services;
 
     [Fact]
-    [Trait("Story", "S2.2.1")]
+    [Trait("Story", "S2.2.1 AC1")]
     public async Task Every_passage_stores_its_document_page_position_and_text()
     {
         var id = await Services.UploadAcceptedAsync("ten-pages.pdf", DocumentTestSupport.ProsePdf(10, seed: 101));
@@ -34,7 +34,7 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.2.1")]
+    [Trait("Story", "S2.2.1 AC2")]
     public async Task A_long_page_is_chunked_under_the_cap_on_paragraph_and_sentence_boundaries()
     {
         var paragraphs = Enumerable.Range(0, 6).Select(i => TestPdfs.Prose(200 + i, 4)).ToArray();
@@ -49,7 +49,7 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.2.1")]
+    [Trait("Story", "S2.2.1 AC3")]
     public async Task The_same_pdf_processed_twice_gives_identical_passages()
     {
         var pdf = TestPdfs.WithParagraphs(
@@ -69,7 +69,7 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.2.1")]
+    [Trait("Story", "S2.2.1 AC1")]
     public async Task Hostile_passage_text_round_trips_unchanged()
     {
         const string hostile = "<script>alert('x')</script> '; DROP TABLE \"Passages\";-- {{ evil }}";
@@ -81,7 +81,7 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.2.2")]
+    [Trait("Story", "S2.2.2 AC1 AC3")]
     public async Task Every_passage_is_embedded_as_a_document_and_stores_its_vector()
     {
         var embedder = new ScriptedEmbedder(_ => false);
@@ -102,7 +102,7 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.2.2")]
+    [Trait("Story", "S2.2.2 AC2")]
     public async Task A_batch_that_fails_once_is_retried_and_the_document_is_ready()
     {
         var embedder = new ScriptedEmbedder(call => call == 2);
@@ -117,7 +117,7 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.2.2")]
+    [Trait("Story", "S2.2.2 AC2")]
     public async Task A_batch_that_fails_twice_fails_the_document_and_leaves_no_passages()
     {
         // The first batch is saved, then the second fails twice: the saved batch must go too.
@@ -131,11 +131,11 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
         summary.FailureReason.Should().Be(DocumentMessages.EmbeddingFailed).And.Contain("Embedding");
         embedder.Calls.Should().Be(3, "batch one, then batch two and its one retry");
         (await host.Services.PassagesAsync(id)).Should().BeEmpty();
-        Directory.EnumerateFiles(factory.UploadDirectory).Should().BeEmpty();
+        (await factory.UploadFilesLeftAsync()).Should().Be(0);
     }
 
     [Fact]
-    [Trait("Story", "S2.2.2")]
+    [Trait("Story", "S2.2.2 AC2")]
     public async Task Wrong_sized_vectors_count_as_a_failed_call()
     {
         var embedder = new WrongSizeEmbedder();
@@ -149,7 +149,7 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.1.1")]
+    [Trait("Story", "S2.1.1 AC2")]
     public async Task While_processing_the_library_shows_progress_then_ready()
     {
         var embedder = new GatedEmbedder();
@@ -167,7 +167,7 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.1.1")]
+    [Trait("Story", "S2.1.1 AC2")]
     public async Task Overlapping_calls_on_one_library_instance_are_safe()
     {
         // A Blazor circuit keeps one scoped instance and polls the list while an upload runs.
@@ -180,31 +180,6 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
         await Task.WhenAll(lists.Cast<Task>().Concat(sources).Append(upload));
 
         (await Services.WaitUntilDoneAsync((await upload).DocumentId!.Value)).Status.Should().Be(DocumentStatus.Ready);
-    }
-
-    /// <summary>The Fake embedder, holding its second call until released.</summary>
-    private sealed class GatedEmbedder : IEmbeddingProvider
-    {
-        private readonly FakeEmbeddingProvider _fake = new(Options.Create(new EmbeddingOptions()));
-        private readonly TaskCompletionSource _secondCallStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly SemaphoreSlim _gate = new(0);
-        private int _calls;
-
-        public Task SecondCallStarted => _secondCallStarted.Task;
-
-        public void Release() => _gate.Release();
-
-        public async Task<IReadOnlyList<float[]>> EmbedAsync(
-            IReadOnlyList<string> texts, EmbeddingInputType inputType, CancellationToken cancellationToken)
-        {
-            if (Interlocked.Increment(ref _calls) == 2)
-            {
-                _secondCallStarted.SetResult();
-                await _gate.WaitAsync(cancellationToken);
-            }
-
-            return await _fake.EmbedAsync(texts, inputType, cancellationToken);
-        }
     }
 
     private sealed class WrongSizeEmbedder : IEmbeddingProvider

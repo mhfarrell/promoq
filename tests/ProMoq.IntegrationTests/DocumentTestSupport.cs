@@ -97,9 +97,53 @@ internal static class DocumentTestSupport
             }
         });
 
+    /// <summary>
+    /// Temp uploads still on disk, once they're gone or after a few seconds. The status is saved just before the
+    /// worker deletes the file, so a check right after the terminal status could race it.
+    /// </summary>
+    public static async Task<int> UploadFilesLeftAsync(this PostgresAppFactory factory)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (true)
+        {
+            var left = Directory.EnumerateFiles(factory.UploadDirectory).Count();
+            if (left == 0 || DateTime.UtcNow > deadline)
+            {
+                return left;
+            }
+
+            await Task.Delay(50);
+        }
+    }
+
     /// <summary>One page per entry, each with a few sentences of distinct prose.</summary>
     public static byte[] ProsePdf(int pages, int seed = 0, int sentencesPerPage = 3) =>
         TestPdfs.WithPages(Enumerable.Range(1, pages).Select(page => TestPdfs.Prose(seed * 1000 + page, sentencesPerPage)).ToArray());
+}
+
+/// <summary>The Fake embedder, holding its second call until released or cancelled.</summary>
+internal sealed class GatedEmbedder : IEmbeddingProvider
+{
+    private readonly FakeEmbeddingProvider _fake = new(Options.Create(new EmbeddingOptions()));
+    private readonly TaskCompletionSource _secondCallStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly SemaphoreSlim _gate = new(0);
+    private int _calls;
+
+    public Task SecondCallStarted => _secondCallStarted.Task;
+
+    public void Release() => _gate.Release();
+
+    public async Task<IReadOnlyList<float[]>> EmbedAsync(
+        IReadOnlyList<string> texts, EmbeddingInputType inputType, CancellationToken cancellationToken)
+    {
+        if (Interlocked.Increment(ref _calls) == 2)
+        {
+            _secondCallStarted.SetResult();
+            await _gate.WaitAsync(cancellationToken);
+        }
+
+        return await _fake.EmbedAsync(texts, inputType, cancellationToken);
+    }
 }
 
 /// <summary>The Fake embedder, with chosen calls failing (1-based), recording every request.</summary>

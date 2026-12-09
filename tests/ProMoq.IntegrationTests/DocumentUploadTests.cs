@@ -15,7 +15,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     private IServiceProvider Services => factory.Services;
 
     [Fact]
-    [Trait("Story", "S2.1.1")]
+    [Trait("Story", "S2.1.1 AC1")]
     public async Task Three_pdfs_all_appear_with_name_pages_and_status_newest_first()
     {
         var ids = new List<Guid>();
@@ -39,7 +39,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.1.1")]
+    [Trait("Story", "S2.1.1 AC3")]
     public async Task One_bad_file_in_a_batch_does_not_stop_the_others()
     {
         var good = await Services.UploadAcceptedAsync("good.pdf", DocumentTestSupport.ProsePdf(2, seed: 11));
@@ -54,7 +54,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     }
 
     [Theory]
-    [Trait("Story", "S2.1.2")]
+    [Trait("Story", "S2.1.2 AC1")]
     [InlineData("notes.pdf")]
     [InlineData("notes.PDF")]
     [InlineData("no-extension")]
@@ -70,7 +70,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.1.2")]
+    [Trait("Story", "S2.1.2 AC1")]
     public async Task A_pdf_is_accepted_whatever_its_name()
     {
         var id = await Services.UploadAcceptedAsync("lecture-notes.txt", DocumentTestSupport.ProsePdf(1, seed: 21));
@@ -79,7 +79,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.1.2")]
+    [Trait("Story", "S2.1.2 AC2")]
     public async Task A_file_over_the_size_limit_is_rejected_with_the_limit_stated()
     {
         const long limit = 2L * 1024 * 1024;
@@ -96,7 +96,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.1.2")]
+    [Trait("Story", "S2.1.2 AC2")]
     public async Task A_pdf_over_the_page_limit_fails_before_any_page_is_processed()
     {
         // The real limit: 5,001 blank pages build quickly and only the page count is read.
@@ -111,7 +111,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.1.2")]
+    [Trait("Story", "S2.1.2 AC2")]
     public async Task A_pdf_at_the_page_limit_is_processed()
     {
         using var host = factory.WithHost(settings: ("Documents:MaxPages", "3"));
@@ -126,7 +126,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     }
 
     [Theory]
-    [Trait("Story", "S2.1.2")]
+    [Trait("Story", "S2.1.2 AC3")]
     [InlineData("damaged")]
     [InlineData("encrypted")]
     [InlineData("scanned")]
@@ -152,7 +152,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.1.2")]
+    [Trait("Story", "S2.1.2 AC4")]
     public async Task A_hostile_file_name_is_stored_as_a_display_name_and_the_database_is_unaffected()
     {
         const string hostile = "'; DROP TABLE documents;--<script>.pdf";
@@ -171,7 +171,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.1.2")]
+    [Trait("Story", "S2.1.2 AC4")]
     public async Task A_path_in_the_file_name_never_reaches_the_file_system()
     {
         var outside = Path.Combine(Path.GetTempPath(), "escaped-" + Guid.NewGuid().ToString("N") + ".pdf");
@@ -185,7 +185,7 @@ public class DocumentUploadTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.1.2")]
+    [Trait("Story", "S2.1.2 AC5")]
     public async Task The_original_file_is_not_kept_after_processing()
     {
         var ready = await Services.UploadAcceptedAsync("kept.pdf", DocumentTestSupport.ProsePdf(3, seed: 61));
@@ -194,6 +194,6 @@ public class DocumentUploadTests(PostgresAppFactory factory)
         await Services.WaitUntilDoneAsync(ready);
         await Services.WaitUntilDoneAsync(failed);
 
-        Directory.EnumerateFiles(factory.UploadDirectory).Should().BeEmpty();
+        (await factory.UploadFilesLeftAsync()).Should().Be(0);
     }
 }
