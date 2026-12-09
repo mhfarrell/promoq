@@ -102,3 +102,5 @@ Where the subagent input went:
 One bounded re-check of the fix commit follows.
 
 **Re-check (PR #14):** approve, with one low. The restore recipe fails with a pathspec error when the migration being undone is the first one and was never committed, because the snapshot is untracked. Fix: delete the snapshot too when it isn't in that commit. No further round, under the review-cycle cap.
+
+**Applied (Matt, 9 Dec 2026):** the lighter re-check rule proposed after E2 and E3. Fix sets under about 600 changed lines get one `specialist-review` per area. The contrarian and team lead run only for a critical, high or behaviour-changing medium. Updated in `CLAUDE.md` (review-cycle cap), `.claude/skills/deep-review/SKILL.md`, `.claude/skills/specialist-review/SKILL.md` and the review memory.
