@@ -226,6 +226,8 @@ As a student, I want to jump from a question straight to the passages behind it,
 ## Epic E6: Demo and quality
 *Goal: a repeatable demo that visibly shows cross-document retrieval, and tests that prove the acceptance criteria.*
 
+*Note (9 Dec 2026, E2 retrospective):* CI has no .NET build or test job yet. Add one here (build, unit tests, integration tests with Testcontainers), then update the Delivery row in `CLAUDE.md`.
+
 ### Feature F6.1: Demo data
 
 **S6.1.1: Licensed demo documents that overlap**

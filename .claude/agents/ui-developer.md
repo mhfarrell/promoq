@@ -25,4 +25,4 @@ Blazor components (`*.razor`, code-behind `*.razor.cs`) styled with Tailwind CSS
 - Keep components small; lift state only as far as it needs to go.
 
 ## Review mode
-When the prompt says you are reviewing, do not edit files. Report findings in the format the calling skill gives you. Focus on: broken states, accessibility failures, render-mode mistakes, component lifecycle and disposal leaks, XSS via `MarkupString` or unescaped user content (uploaded PDF text and generated questions are untrusted), client-side trust of server data, layout breakage, and confusing UX. Skip pure style nits unless they hide a bug.
+When the prompt says you are reviewing, do not edit files, except the one findings file the review brief names (an absolute path in the orchestrator's scratchpad). Report findings in the format the calling skill gives you. Focus on: broken states, accessibility failures, render-mode mistakes, component lifecycle and disposal leaks, XSS via `MarkupString` or unescaped user content (uploaded PDF text and generated questions are untrusted), client-side trust of server data, layout breakage, and confusing UX. Skip pure style nits unless they hide a bug.

@@ -39,16 +39,16 @@ Split work into **slices** of about 400 changed lines or 12 files, keeping files
 Cap the first pass at **6 agents**. If the split would need more, make the slices bigger rather than adding agents, and tell the user the change is large enough to be worth splitting into smaller PRs.
 
 Send every first-pass Agent call **in one message** so they run in parallel. Each brief contains:
-- that it is in **review mode** and must not edit files
+- that it is in **review mode** and must not edit project files
 - the git command for the full diff and the list of files in its slice (it may read outside the slice for context but reports only on its slice, except the tester)
 - one line on what the change is for, if known
 - the findings format below
-- a findings file in the scratchpad (`<scratchpad>/review-<target>-<reviewer>.md`): the reviewer writes its findings there verbatim (the only file it may write) and returns a summary of at most 5 lines, so the orchestrator doesn't re-type them
+- a findings file: an absolute path in **the orchestrator's** scratchpad (`<orchestrator scratchpad>/review-<target>-<reviewer>.md`). The reviewer writes its findings there verbatim, with each heading tagged `### <reviewer>-<n> [severity] …`; this is the only file it may write (its agent definition allows this one exception). It returns a summary of at most 5 lines, so the orchestrator doesn't re-type its findings
 
-Number the findings `F1, F2, …` in the order received, keeping the reviewer name on each, by concatenating the files rather than copying findings by hand.
+Concatenate the files into one findings file, then number the findings `F1, F2, …` in that order, keeping the reviewer tag on each, so later passes can cite them by `F#`.
 
 ## 2. Second pass: senior contrarian
-One `senior-contrarian` agent (xhigh effort from its definition). Brief it with the git command for the full diff and **all** first-pass findings verbatim (point it at the concatenated findings file). Tell it to check each finding at the lines it cites, rather than re-reviewing the whole diff file by file, before looking for misses, and to write its output to a scratchpad file the team lead can read. Ask it to:
+One `senior-contrarian` agent (xhigh effort from its definition). Brief it with the git command for the full diff and **all** first-pass findings verbatim (point it at the concatenated findings file). Tell it to check each finding at the lines it cites, rather than re-reviewing the whole diff file by file, before looking for misses. It is read-only and returns its output inline; the orchestrator saves that output verbatim to a scratchpad file for the team lead. Ask it to:
 1. mark each `F#` **confirmed**, **disputed** or **overstated**, with evidence
 2. add missed findings as `C1, C2, …` in the findings format
 3. give a one-paragraph view of the change as a whole

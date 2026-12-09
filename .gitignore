@@ -26,3 +26,6 @@ obj/
 
 # Tailwind output (built from src/ProMoq.Web/Styles/app.css)
 src/ProMoq.Web/wwwroot/css/app.css
+
+# Agent worktrees created by hand (see CLAUDE.md, Branching)
+.claude/worktrees/

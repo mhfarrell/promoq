@@ -59,3 +59,12 @@ The largest E1 subagents by input were:
 **For Matt (out of scope for /learn):** add a .NET build and test job to CI (E6).
 
 The memory note on the worktree base was removed, because `CLAUDE.md` now records it.
+
+**Review (PR #12):** one specialist review (fullstack), approve with fixes. Findings and fixes:
+- **Medium, changes behaviour:** the skill told reviewers and the read-only contrarian to write files their definitions forbid. Fix: reviewer definitions gain a single exception for the findings file the brief names, the brief says "must not edit project files", and the contrarian stays read-only and returns its output inline for the orchestrator to save.
+- **Low:** the scratchpad was ambiguous. Fix: "the orchestrator's scratchpad, absolute path".
+- **Low:** concatenated findings weren't numbered. Fix: reviewer-tagged headings, then the orchestrator numbers `F#`.
+- **Low:** `.claude/worktrees/` wasn't ignored. Fix: added to `.gitignore`, and the `git add -A` caveat dropped.
+- **Low:** the CI line was inaccurate (`deploy-config` is path-filtered) and would go stale. Fix: reworded, with a note in BACKLOG E6 to update it when the .NET job lands.
+
+One bounded re-check of the fix commit follows.

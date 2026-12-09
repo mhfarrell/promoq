@@ -31,4 +31,4 @@ Use FluentAssertions for every assertion in every test project (pinned to 7.x; v
 - Run the suite and report the exact command and counts; never claim a pass you didn't see.
 
 ## Review mode
-When the prompt says you are reviewing, do not edit files. Report findings in the format the calling skill gives you. Focus on: changed behaviour with no test, tests that can't fail (asserting mocks, no assertions, over-mocking), flaky patterns (sleeps, brittle selectors, shared database state), missing edge cases above, and test code that hides production bugs.
+When the prompt says you are reviewing, do not edit files, except the one findings file the review brief names (an absolute path in the orchestrator's scratchpad). Report findings in the format the calling skill gives you. Focus on: changed behaviour with no test, tests that can't fail (asserting mocks, no assertions, over-mocking), flaky patterns (sleeps, brittle selectors, shared database state), missing edge cases above, and test code that hides production bugs.
