@@ -64,6 +64,10 @@ const fake = {
   anthropic: 'sk-ant-api03-' + 'A'.repeat(30),
   github: 'ghp' + '_' + 'b'.repeat(36),
   pw: 'Super' + 'SecretPassw0rd',
+  voyage: 'pa' + '-' + 'Zq8' + 'r2LmX5vT9wK3nB7cY1pD4fH6jG0sAeQ',
+  random: 'q8Zr2LmX5vT9' + 'wK3nB7cY1pD4fH6jG0sA',
+  // 64 characters with word-like runs (Vbnm, Hdsc, Yjeu), as random keys often have.
+  long: 'Q7rTzkp2Vbnm9XwLqa4' + 'HdscF8gYjeu1MoiNv5K' + 'trZp3BwxlE6cUhaq0Sd' + 'fgR2nmT',
 };
 
 test('secret scan: catches real-looking secrets in the formats this repo uses', () => {
@@ -84,6 +88,63 @@ test('secret scan: catches real-looking secrets in the formats this repo uses', 
   execFileSync('git', ['reset', '-q', 'leak.txt'], { cwd: repo });
   assert.equal(r.status, 1);
   for (let n = 1; n <= lines.length; n++) assert.match(r.stderr, new RegExp(`leak\\.txt:${n}:`), `line ${n} should be caught`);
+});
+
+test('secret scan: catches more vendor formats, Voyage AI and unknown random keys', () => {
+  const lines = [
+    `VOYAGE_KEY_VALUE: ${fake.voyage}`,
+    '"Voyage' + `ApiKey": "${'plain' + 'value1234567890abc'}"`,
+    'voyage' + `_key = ${'plain' + 'value1234567890abc'}`,
+    'hf' + '_' + 'a'.repeat(34),
+    'glpat' + '-' + 'c'.repeat(20),
+    'npm' + '_' + 'd'.repeat(36),
+    'SG' + '.' + 'e'.repeat(22) + '.' + 'f'.repeat(43),
+    'Authorization: Bear' + 'er abcdefghijklmnopqrstuvwxyz0123456789',
+    `const k = "${fake.random}";`,
+    'SharedAccess' + 'Key=' + 'k'.repeat(40),
+    `const k2 = "${fake.random}"; // integrity check`,
+    `const k3 = "${fake.long}";`,
+    `{"integrity":"sha512-abc","key":"${fake.random}"}`,
+    'authorization: bear' + 'er abcdefghijklmnopqrstuvwxyz0123456789',
+    'AUTHORIZATION: BEAR' + 'ER abcdefghijklmnopqrstuvwxyz0123456789',
+  ];
+  writeFileSync(join(repo, 'leak2.txt'), lines.join('\n') + '\n');
+  execFileSync('git', ['add', 'leak2.txt'], { cwd: repo });
+  const r = scan();
+  execFileSync('git', ['reset', '-q', 'leak2.txt'], { cwd: repo });
+  assert.equal(r.status, 1);
+  for (let n = 1; n <= lines.length; n++) assert.match(r.stderr, new RegExp(`leak2\\.txt:${n}:`), `line ${n} should be caught`);
+});
+
+test('secret scan: generic rules leave hashes, paths and identifiers alone', () => {
+  const lines = [
+    'VOYAGE' + '_API_KEY=',
+    'VOYAGE' + '_MODEL=voyage-4',
+    'Voyage' + 'ApiKey = config["Embedding:ApiKey"];',
+    'var voyage' + 'ApiKey = configuration["Voyage:ApiKey"];',
+    '_voyage' + 'ApiKey = voyageApiKey;',
+    'var voyage' + 'Key = options.Value.ApiKey;',
+    'string _voyage' + 'Key = settings.VoyageKey;',
+    'Authorization: Bear' + 'er YOUR_VOYAGE_API_KEY_HERE_PLEASE',
+    '<a href="/docs/pa-' + 'getting-started-with-voyage-embeddings">',
+    '<a href="/docs/pa-' + 'getting-started-with-voyage-embeddings-v3">',
+    'voyage' + 'Key = settings2.Key;',
+    'voyage' + 'ApiKey = config2024abc;',
+    'Authorization: Bear' + 'er <your-token>',
+    'Supports bear' + 'er authentication/authorization in the API',
+    'use bear' + 'er authentication-with-refresh-tokens',
+    'request.Headers.Add("Authorization", $"Bear' + 'er {apiKey}");',
+    'migrationBuilder: 20261209120000_AddPassageEmbeddingsAndQuestionSources2',
+    'src/ProMoq.Web/Components/Pages/Library/UploadDocuments2024Dialog.razor.cs',
+    'id: 3f2504e0-4f89-11d3-9a0c-0305e82c3301 hash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+    '<script integrity="sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC"></script>',
+    'img { background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk) }',
+  ];
+  writeFileSync(join(repo, 'ok2.cs'), lines.join('\n') + '\n');
+  execFileSync('git', ['add', 'ok2.cs'], { cwd: repo });
+  const r = scan();
+  execFileSync('git', ['reset', '-q', 'ok2.cs'], { cwd: repo });
+  assert.equal(r.status, 0, r.stderr);
 });
 
 test('secret scan: leaves ordinary code and references alone', () => {
