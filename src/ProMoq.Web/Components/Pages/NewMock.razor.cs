@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 using ProMoq.Web.Data;
 using ProMoq.Web.Mocks;
@@ -66,7 +67,10 @@ public sealed partial class NewMock : IDisposable
     /// <summary>How often progress refreshes while generating. A parameter so tests can shorten it.</summary>
     [Parameter] public TimeSpan RefreshInterval { get; set; } = TimeSpan.FromSeconds(1);
 
-    private int MaxCount => Math.Min(IMockGenerator.MaxQuestions, _possible ?? 0);
+    private const string PanelClass = MockFlowClasses.Panel;
+    private const string FocusClass = MockFlowClasses.Focus;
+
+    private int MaxCount =>Math.Min(IMockGenerator.MaxQuestions, _possible ?? 0);
 
     private bool EnoughMaterial => _possible is { } possible && possible >= IMockGenerator.MinQuestions;
 
@@ -88,6 +92,19 @@ public sealed partial class NewMock : IDisposable
     };
 
     private bool Generating => _progress?.Status == MockStatus.Generating;
+
+    /// <summary>Green once startable, red once failed, the default colour while generating.</summary>
+    private static ProgressState? BarState(MockProgress p) => p switch
+    {
+        { Status: MockStatus.Generating } => null,
+        { CanStart: true } => ProgressState.Success,
+        _ => ProgressState.Error,
+    };
+
+    // The bar needs Max above 0 and Value within it.
+    private static int BarMax(MockProgress p) => Math.Max(1, p.Requested);
+
+    private static int BarValue(MockProgress p) => Math.Clamp(p.Passed, 0, BarMax(p));
 
     protected override async Task OnParametersSetAsync()
     {

@@ -64,6 +64,25 @@ public sealed partial class Sitting : IDisposable
 
     [Parameter] public Guid MockId { get; set; }
 
+    private const string PanelClass = MockFlowClasses.Panel;
+    private const string FocusClass = MockFlowClasses.Focus;
+    private const string LinkClass = MockFlowClasses.Link;
+
+    /// <summary>
+    /// One option as a large tap target: the whole label is the hit area, at least 48px tall. The checked option takes the
+    /// Fluent brand stroke and background, so the choice shows beyond the small radio itself.
+    /// </summary>
+    private const string OptionClass =
+        "flex min-h-12 min-w-0 cursor-pointer items-start gap-3 rounded-[var(--borderRadiusMedium)] border border-solid " +
+        "border-[var(--colorNeutralStroke1)] p-3 hover:bg-[var(--colorNeutralBackground1Hover)] " +
+        "has-checked:border-[var(--colorBrandStroke1)] has-checked:bg-[var(--colorBrandBackground2)] " +
+        "has-disabled:cursor-default";
+
+    /// <summary>Questions with a choice showing (saved or still saving).</summary>
+    private int AnsweredCount => _view?.Questions.Count(q => Selected(q.Number) is not null) ?? 0;
+
+    private string AnsweredText => $"{AnsweredCount} of {_view?.Questions.Count ?? 0} answered";
+
     private string HeadingText
     {
         get

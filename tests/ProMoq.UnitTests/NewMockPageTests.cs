@@ -211,9 +211,12 @@ public sealed class NewMockPageTests : BunitContext
 
         cut.Find("[data-testid=progress-text]").TextContent.Should().Be("6 / 10 ready");
         cut.Find("[data-testid=rejected]").TextContent.Should().Be("2 questions skipped or rejected");
-        var bar = cut.Find("progress");
+        var bar = cut.Find("[data-testid=progress-bar]");
+        bar.TagName.Should().BeEquivalentTo("fluent-progress-bar");
+        bar.GetAttribute("aria-label").Should().Be("Questions ready");
         bar.GetAttribute("max").Should().Be("10");
         bar.GetAttribute("value").Should().Be("6");
+        bar.HasAttribute("validation-state").Should().BeFalse();
         var announcer = cut.Find("[data-testid=announcer]");
         announcer.GetAttribute("aria-live").Should().Be("polite");
         announcer.TextContent.Trim().Should().Be("6 / 10 ready");
@@ -362,6 +365,49 @@ public sealed class NewMockPageTests : BunitContext
         cut.FindAll("fluent-button").Single(b => b.TextContent.Trim() == "Try again").Click();
 
         cut.Find("[data-testid=count]").GetAttribute("max").Should().Be("12");
+    }
+
+    [Fact]
+    [Trait("Story", "S6.3.1 AC1")]
+    public void S631_PageHeaderShown()
+    {
+        Possible(12);
+
+        var cut = Render<NewMock>();
+
+        cut.FindAll("h1").Should().ContainSingle().Which.TextContent.Should().Be("New mock");
+        cut.Find("[data-testid=page-header] [data-testid=page-description]").TextContent.Should().NotBeEmpty();
+        cut.Find("[data-testid=section-heading]").TagName.Should().BeEquivalentTo("h2");
+    }
+
+    [Theory]
+    [Trait("Story", "S6.3.1 AC3")]
+    [InlineData(MockStatus.Ready, 8, "success")]
+    [InlineData(MockStatus.Ready, 0, "error")]
+    [InlineData(MockStatus.Failed, 2, "error")]
+    public void S631_BarShowsOutcome(MockStatus status, int passed, string state)
+    {
+        Progress(new MockProgress(_id, status, 10, 10, passed, 10 - passed, null));
+
+        var cut = RenderAt(_id.ToString());
+
+        var bar = cut.Find("[data-testid=progress-bar]");
+        bar.GetAttribute("validation-state").Should().Be(state);
+        bar.GetAttribute("value").Should().Be(passed.ToString());
+        cut.Find("[data-testid=progress-text]").TextContent.Should().Be($"{passed} / 10 ready");
+    }
+
+    [Fact]
+    [Trait("Story", "S6.3.1 AC3")]
+    public void S631_BarValueWithinMax()
+    {
+        Progress(new MockProgress(_id, MockStatus.Generating, 0, 0, 3, 0, null));
+
+        var cut = RenderAt(_id.ToString());
+
+        var bar = cut.Find("[data-testid=progress-bar]");
+        bar.GetAttribute("max").Should().Be("1");
+        bar.GetAttribute("value").Should().Be("1");
     }
 
     /// <summary>Opens the page at <c>?mock={mock}</c>, as a refresh or a shared link would.</summary>
