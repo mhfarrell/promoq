@@ -43,6 +43,21 @@ public class MockGenerationTests(PostgresAppFactory factory)
     }
 
     [Fact]
+    [Trait("Story", "S3.2.3 AC3")]
+    public async Task S3_2_3_AC3_Nothing_passing_fails_it()
+    {
+        var retriever = new StubRetriever(9_300_000, unusableSeeds: [1, 2, 3, 4, 5]);
+        using var host = factory.WithMockHost(retriever);
+
+        var id = await host.Services.StartMockAsync(5);
+        var progress = await host.Services.WaitForAsync(id);
+
+        progress.Should().BeEquivalentTo(new { Status = MockStatus.Failed, Requested = 5, Generated = 0, Passed = 0, Rejected = 5, FailureReason = MockMessages.NonePassed });
+        progress.CanStart.Should().BeFalse();
+        (await QuestionsAsync(id)).Should().BeEmpty();
+    }
+
+    [Fact]
     [Trait("Story", "S3.2.4 AC1")]
     public async Task S3_2_4_AC1_Progress_is_readable_while_generating()
     {

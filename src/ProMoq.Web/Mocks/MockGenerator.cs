@@ -58,9 +58,10 @@ public sealed partial class MockGenerator(
             : null;
     }
 
-    [LoggerMessage(EventId = 3201, Level = LogLevel.Information, Message = "Mock {MockId} queued for {Count} questions")]
+    // 32xx is taken by the Claude generator (feat/e3-claude).
+    [LoggerMessage(EventId = 3401, Level = LogLevel.Information, Message = "Mock {MockId} queued for {Count} questions")]
     private static partial void LogStarted(ILogger logger, Guid mockId, int count);
 
-    [LoggerMessage(EventId = 3202, Level = LogLevel.Information, Message = "Mock refused: {Count} questions asked, {Possible} possible")]
+    [LoggerMessage(EventId = 3402, Level = LogLevel.Information, Message = "Mock refused: {Count} questions asked, {Possible} possible")]
     private static partial void LogRefused(ILogger logger, int count, int possible);
 }
