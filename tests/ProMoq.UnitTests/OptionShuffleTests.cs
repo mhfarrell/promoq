@@ -11,7 +11,7 @@ public class OptionShuffleTests
         new("Which is right?", ["Alpha", "Beta", "Gamma", "Delta"], 2, "Gamma is right.", [7, 8]);
 
     [Fact]
-    public void S3_2_3_AC5_Correct_text_follows_index()
+    public void S3_2_3_AC5_Text_follows_index()
     {
         var shuffled = OptionShuffle.Apply(Question, [3, 2, 0, 1]);
 
@@ -25,7 +25,7 @@ public class OptionShuffleTests
     }
 
     [Fact]
-    public void S3_2_3_AC5_Every_draw_keeps_the_answer()
+    public void S3_2_3_AC5_Draws_keep_answer()
     {
         var random = new Random(11);
         for (var i = 0; i < 200; i++)
@@ -40,7 +40,7 @@ public class OptionShuffleTests
     }
 
     [Fact]
-    public void S3_2_3_AC5_Same_seed_same_orders()
+    public void S3_2_3_AC5_Seed_repeats()
     {
         var first = new Random(42);
         var second = new Random(42);

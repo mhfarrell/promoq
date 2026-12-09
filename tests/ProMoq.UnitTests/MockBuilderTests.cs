@@ -58,7 +58,7 @@ public class MockBuilderTests
     }
 
     [Fact]
-    public async Task S3_2_3_AC5_Check_sees_saved_shuffle()
+    public async Task S3_2_3_AC5_Check_sees_saved()
     {
         var checkedBySeed = new Dictionary<long, GeneratedQuestion>();
         _generator.Setup(g => g.CheckAsync(
@@ -83,7 +83,7 @@ public class MockBuilderTests
     }
 
     [Fact]
-    public async Task S3_2_3_AC5_Same_seed_same_saved_order()
+    public async Task S3_2_3_AC5_Seed_repeats_saved()
     {
         await Build();
         var first = SavedOrders();

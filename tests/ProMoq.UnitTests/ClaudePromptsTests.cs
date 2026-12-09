@@ -122,7 +122,7 @@ public partial class ClaudePromptsTests
     }
 
     [Fact]
-    public void S3_2_3_AC5_Prompt_is_safe_to_shuffle()
+    public void S3_2_3_AC5_Prompt_rules()
     {
         ClaudePrompts.GenerationSystemPrompt.Should()
             .Contain("never refers to option letters or positions")
