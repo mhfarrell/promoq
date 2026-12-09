@@ -26,6 +26,18 @@ public sealed class PdfTextReaderTests : IDisposable
     }
 
     [Fact]
+    public void Reopening_to_drop_the_parser_cache_reads_the_same_text()
+    {
+        var path = Write(TestPdfs.WithPages(Enumerable.Range(1, 5).Select(i => $"Page {i} text.").ToArray()));
+
+        using var reader = PdfTextReader.Open(path, pagesPerReopen: 2);
+        var pages = Enumerable.Range(1, 5).Select(i => TextCleaner.Clean(reader.ReadPage(i))).ToList();
+
+        pages.Should().Equal(Enumerable.Range(1, 5).Select(i => $"Page {i} text."));
+        reader.Opens.Should().Be(3, "pages 1-2, 3-4 and 5");
+    }
+
+    [Fact]
     public void A_page_without_text_reads_as_empty()
     {
         using var reader = PdfTextReader.Open(Write(TestPdfs.WithoutText(1)));
