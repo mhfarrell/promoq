@@ -88,6 +88,73 @@ public static class TestPdfs
         return Encoding.ASCII.GetBytes(pdf);
     }
 
+    /// <summary>
+    /// <paramref name="pageTexts"/> as pages of text, except page <paramref name="damagedPage"/> (1-based), whose content
+    /// stream claims hex encoding but holds bytes that aren't hex. The file itself opens; only that page fails to parse.
+    /// Written by hand, because PdfDocumentBuilder only writes valid streams.
+    /// </summary>
+    public static byte[] WithDamagedPage(int damagedPage, params string[] pageTexts)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(damagedPage, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(damagedPage, pageTexts.Length);
+
+        // Objects: 1 catalog, 2 pages, 3 font, then a page and its content stream per page.
+        var objects = new List<byte[]>
+        {
+            Encoding.ASCII.GetBytes("<< /Type /Catalog /Pages 2 0 R >>"),
+            Encoding.ASCII.GetBytes(
+                $"<< /Type /Pages /Kids [{string.Join(' ', pageTexts.Select((_, i) => $"{4 + (2 * i)} 0 R"))}] /Count {pageTexts.Length} >>"),
+            Encoding.ASCII.GetBytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
+        };
+
+        for (var i = 0; i < pageTexts.Length; i++)
+        {
+            var contentId = 5 + (2 * i);
+            objects.Add(Encoding.ASCII.GetBytes(
+                $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {contentId} 0 R >>"));
+
+            if (i + 1 == damagedPage)
+            {
+                // PdfPig's lenient parsing shrugs off bad Flate data (the page reads as empty), but bad hex throws.
+                var garbage = Encoding.ASCII.GetBytes("zzzz this is not hex");
+                objects.Add(Stream($"/Length {garbage.Length} /Filter /ASCIIHexDecode", garbage));
+            }
+            else
+            {
+                var lines = Wrap(pageTexts[i]).Select((line, n) =>
+                    $"BT /F1 {FontSize} Tf 40 {800 - (n * LineHeight)} Td ({line.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)")}) Tj ET");
+                var content = Encoding.ASCII.GetBytes(string.Join('\n', lines));
+                objects.Add(Stream($"/Length {content.Length}", content));
+            }
+        }
+
+        using var output = new MemoryStream();
+        Append(output, "%PDF-1.7\n");
+        var offsets = new List<long>();
+        for (var i = 0; i < objects.Count; i++)
+        {
+            offsets.Add(output.Position);
+            Append(output, $"{i + 1} 0 obj\n");
+            output.Write(objects[i]);
+            Append(output, "\nendobj\n");
+        }
+
+        var xref = output.Position;
+        Append(output, $"xref\n0 {objects.Count + 1}\n0000000000 65535 f \n");
+        foreach (var offset in offsets)
+        {
+            Append(output, $"{offset:D10} 00000 n \n");
+        }
+
+        Append(output, $"trailer\n<< /Size {objects.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return output.ToArray();
+
+        static byte[] Stream(string dictionary, byte[] data) =>
+            [.. Encoding.ASCII.GetBytes($"<< {dictionary} >>\nstream\n"), .. data, .. Encoding.ASCII.GetBytes("\nendstream")];
+
+        static void Append(MemoryStream stream, string text) => stream.Write(Encoding.ASCII.GetBytes(text));
+    }
+
     /// <summary>About <paramref name="sentences"/> sentences of filler prose, distinct per <paramref name="seed"/>.</summary>
     public static string Prose(int seed, int sentences)
     {
