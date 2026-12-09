@@ -3,6 +3,7 @@ using ProMoq.Web.Ai;
 using ProMoq.Web.Components;
 using ProMoq.Web.Data;
 using ProMoq.Web.Documents;
+using ProMoq.Web.Exams;
 using ProMoq.Web.Infrastructure;
 using ProMoq.Web.Mocks;
 using ProMoq.Web.Retrieval;
@@ -19,6 +20,7 @@ builder.Services.AddAppDatabase();
 builder.Services.AddDocumentLibrary(builder.Configuration);
 builder.Services.AddRetrieval(builder.Configuration);
 builder.Services.AddMockGeneration(builder.Configuration);
+builder.Services.AddExamSitting();
 builder.Services.AddAppHealthChecks();
 
 var app = builder.Build();
