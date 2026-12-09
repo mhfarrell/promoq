@@ -170,7 +170,9 @@
         animation-duration: 0.01s;
     }
 
+    /* No motion at all: the rings stay static. */
     .components-rejoining-animation div {
-        animation-duration: 3s;
+        animation: none;
+        opacity: 1;
     }
 }

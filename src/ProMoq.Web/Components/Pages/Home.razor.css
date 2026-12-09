@@ -11,6 +11,11 @@ h3.home-card-title {
     font-weight: var(--fontWeightSemibold);
 }
 
+/* Fluent's unlayered .fluent-card sets height: fit-content, which stops the li's flex stretch; equal-height cards per row. */
+li ::deep .fluent-card {
+    height: auto;
+}
+
 p.home-card-blurb {
     color: var(--colorNeutralForeground2);
 }
