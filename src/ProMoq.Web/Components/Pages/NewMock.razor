@@ -47,7 +47,7 @@
                     <input id="question-count" type="number" inputmode="numeric" step="1"
                            min="@IMockGenerator.MinQuestions" max="@MaxCount" @bind="_count" disabled="@_starting"
                            aria-describedby="count-help" aria-invalid="@(_countInvalid ? "true" : null)"
-                           class="block min-h-10 w-28 max-w-full rounded-[var(--borderRadiusMedium)] border border-solid border-[var(--colorNeutralStroke1)] px-3 py-1 text-base @FocusClass"
+                           class="block min-h-10 w-28 max-w-full rounded-[var(--borderRadiusMedium)] border border-solid border-[var(--colorNeutralStroke1)] bg-[var(--colorNeutralBackground1)] px-3 py-1 text-base text-[var(--colorNeutralForeground1)] @FocusClass"
                            data-testid="count" />
                 </div>
 
