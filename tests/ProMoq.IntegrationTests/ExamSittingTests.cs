@@ -148,15 +148,27 @@ public class ExamSittingTests(PostgresAppFactory factory)
 
         (await sitting.SaveAnswerAsync(attemptId, 1, 2, CancellationToken.None)).Should().Be(SaveAnswerOutcome.Saved);
         (await SelectionsAsync(attemptId)).Should().Equal(2, null, null);
+        await ViewShowsAsync(sitting, attemptId, 2, [2, null, null]);
 
         (await sitting.SaveAnswerAsync(attemptId, 1, 3, CancellationToken.None)).Should().Be(SaveAnswerOutcome.Saved);
         (await sitting.SaveAnswerAsync(attemptId, 2, 0, CancellationToken.None)).Should().Be(SaveAnswerOutcome.Saved);
         (await SelectionsAsync(attemptId)).Should().Equal(3, 0, null);
+        await ViewShowsAsync(sitting, attemptId, 1, [3, 0, null]);
 
         (await sitting.SaveAnswerAsync(attemptId, 1, null, CancellationToken.None)).Should().Be(SaveAnswerOutcome.Saved);
         (await sitting.SaveAnswerAsync(attemptId, 3, null, CancellationToken.None)).Should().Be(SaveAnswerOutcome.Saved);
         (await SelectionsAsync(attemptId)).Should().Equal(null, 0, null);
+        await ViewShowsAsync(sitting, attemptId, 2, [null, 0, null]);
         (await AnswerRowsAsync(attemptId)).Should().Be(1, "clearing a selection deletes its row");
+    }
+
+    /// <summary>The sitting view (what the page reads) shows the stored selections and unanswered count.</summary>
+    private static async Task ViewShowsAsync(ExamSitting sitting, Guid attemptId, int unanswered, int?[] selections)
+    {
+        var view = await sitting.GetAsync(attemptId, CancellationToken.None);
+        view.Should().NotBeNull();
+        view!.Questions.Select(q => q.SelectedOptionIndex).Should().Equal(selections);
+        view.UnansweredCount.Should().Be(unanswered);
     }
 
     [Fact]
@@ -363,7 +375,8 @@ public class ExamSittingTests(PostgresAppFactory factory)
         }));
         var sitting = host.Services.GetRequiredService<IExamSitting>();
         using var client = host.CreateClient();
-        string[] pages = ["/", "/library", "/mocks/new", $"/mocks/{mockId}", "/results"];
+        // An unknown source passage renders its not-found state in the page, so it's still a 200.
+        string[] pages = ["/", "/library", "/mocks/new", $"/mocks/new?mock={mockId}", $"/mocks/{mockId}", "/results", "/sources/987654321"];
 
         var started = await sitting.StartAsync(mockId, CancellationToken.None);
         started.Started.Should().BeTrue(started.Error);
@@ -377,6 +390,12 @@ public class ExamSittingTests(PostgresAppFactory factory)
             response.StatusCode.Should().Be(HttpStatusCode.OK, page);
         }
 
+        // The sitting page really loaded the mock, and shows no explanation before submit.
+        var sittingPage = await (await client.GetAsync($"/mocks/{mockId}")).Content.ReadAsStringAsync();
+        sittingPage.Should().Contain(StemOf(1)).And.Contain("Question 1 of 2");
+        sittingPage.Should().NotContain("data-testid=\"load-error\"");
+        sittingPage.Should().NotContain(SeededExplanation);
+
         (await sitting.SubmitAsync(attemptId, CancellationToken.None)).Should().Be(new AttemptScore(1, 2));
         (await sitting.GetAsync(attemptId, CancellationToken.None))!.Submitted.Should().BeTrue();
         var submitted = await client.GetAsync($"/mocks/{mockId}");
@@ -386,6 +405,8 @@ public class ExamSittingTests(PostgresAppFactory factory)
         generator.VerifyNoOtherCalls();
         embedder.VerifyNoOtherCalls();
     }
+
+    private const string SeededExplanation = "Because the passage says so.";
 
     private static string StemOf(int number) => $"Question {number}: which option is right?";
 
@@ -413,7 +434,7 @@ public class ExamSittingTests(PostgresAppFactory factory)
                         Stem = StemOf(i + 1),
                         Options = OptionsOf(i + 1),
                         CorrectOptionIndex = correct,
-                        Explanation = "Because the passage says so.",
+                        Explanation = SeededExplanation,
                     })
                     .Reverse(),
             ],
