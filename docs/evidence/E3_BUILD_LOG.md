@@ -1,0 +1,65 @@
+# E3 build log: Question generation (9 Dec 2026)
+
+Branch `feat/e3-question-generation`, from `dev` at `fe5b7f3`.
+
+## Decisions
+| When | Decision | Why |
+|---|---|---|
+| Start | **Q6 default: filter, don't re-embed.** Passages record the provider, model and dimensions that embedded them (`Passages.EmbeddingModel`, `EmbeddingOptions.ModelKey`). Retrieval returns only passages matching the active key. Passages from before E3 have no key, so they're never retrievable. After a provider or model switch, New mock shows how many questions are possible (S3.1.2 AC2), and the reset is `docker compose down -v`. Matt can overrule this | Meets S3.1.1 AC4 with no re-embedding job. No AC requires re-embedding |
+| Start | **Search uses the seed's stored vector**, not a fresh `Query` embedding of the seed text | The seed is a stored passage, so re-embedding it costs a Voyage call per question and adds nothing. A deliberate deviation from D1's "searches with `query`", which fits a user's free-text search (none in scope) |
+| Start | **Question sources have no foreign key to passages** | D4 and S5.1.2 AC3: a missing passage shows "source removed" instead of the reference being lost. The schema is fixed once the migration is applied |
+| Start | **The Claude check lives on `IQuestionGenerator`** (`CheckAsync`), with no third interface | D5 names two provider interfaces; the Fake always passes, and tests mock a failing check |
+| Start | **Seeds are shuffled in code** with an injected `Random` | `ORDER BY random()` can't meet the repeatable-selection AC (S3.1.2 AC3) |
+| Start | Migration named `AddMocks`, not `AddMockGeneration` | The longer generated ID (timestamp plus `AddMockGeneration`) tripped the secret scan's high-entropy rule. The shorter name avoids the false positive without an allow marker |
+
+## Plan and orchestration
+- **Main session (opus):** orientation, an advisor check, and the contracts commit `1d78ce5`. It holds the entities, the one migration (`AddMocks`: `Passages.EmbeddingModel`, `Mocks`, `MockQuestions`, `MockQuestionSources`), `IQuestionGenerator.CheckAsync`, `IPassageRetriever` and `IMockGenerator`.
+- **Four agents in parallel,** each in a worktree created by hand at `1d78ce5` (E2 lesson), with a pre-flight HEAD check, one feature each and separate file ownership:
+
+| Agent | Branch | Model, effort | Why | Scope |
+|---|---|---|---|---|
+| dotnet-developer | `feat/e3-retrieval` | opus medium | Data access inside one component | S3.1.1, S3.1.2; `EmbeddingModel` stamp and filter |
+| dotnet-developer | `feat/e3-claude` | opus xhigh | The prompt-injection boundary (security) | `AnthropicQuestionGenerator`, prompt builder, S3.2.2, the S3.2.3 check |
+| dotnet-developer | `feat/e3-pipeline` | opus xhigh | Background job, concurrency, data integrity | Orchestration, code checks, retry and skip, storage, counts, recovery |
+| ui-developer | `feat/e3-ui` | opus medium | One page | `/mocks/new`: count, Generate, progress (S3.2.4) |
+
+## What happened
+- **All four worktrees started at the right base.** Each agent's HEAD check passed. The hand-made worktrees fixed E2's stale-base problem.
+- **Retrieval** (`feat/e3-retrieval`, 34 tool calls).
+  - `PassageRetriever`: Pgvector `CosineDistance` to the seed's stored vector; the seed first, then at most `MaxRelated` (6) others, never the seed again; seeds shuffled with the injected `Random`.
+  - `RetrievablePassages` now takes the active `ModelKey`, and `DocumentProcessor` stamps it.
+  - The AC1 test vectors were chosen so that only cosine ranking (not Euclidean or inner product) gives the expected order.
+- **UI** (`feat/e3-ui`, 47 calls).
+  - `/mocks/new`: the count of possible questions, a bounded count input, Generate, polling progress "n / N ready" in an `aria-live` status region, and the mock ID in the URL (`?mock=`) so a refresh resumes.
+  - Finished states: "Start mock" (to `/mocks/{id}`, built in E4), the "8 of 10 passed" message, Failed with a reason, and Try again.
+  - It uses native `<input type=number>` and `<progress>`, following Library's precedent.
+- **Pipeline** (`feat/e3-pipeline`, 88 calls).
+  - `MockGenerator`, `MockBuilder` (the orchestrator), `MockQueue` with a hosted worker, `MockStore`, `QuestionValidator`, and startup recovery (Generating becomes Ready if anything passed, otherwise Failed).
+  - Parallelism defaults to 3. Each question `Number` is assigned in one transaction that increments `PassedCount` under the mock row lock, so numbers are unique and gap-free.
+  - Counting: every seed ends as exactly one of Passed or Rejected, and Generated counts seeds that produced any output.
+  - Retries: a generation exception or failed code check gets one shared retry; a check "no" is discarded with no retry; a check exception is retried once.
+- **Claude client** (`feat/e3-claude`, 137 calls; over the 50-call guide).
+  - Official `Anthropic` SDK 13.18.0 via `client.Beta.Messages`, with structured output (`output_config.format`), effort set explicitly (`LLM_EFFORT`, default `medium`), and server-side refusal `fallbacks: "default"`. It sends no temperature, thinking setting, forced tool choice or prefill.
+  - A refusal, `max_tokens`, an API error or a timeout throws `QuestionGenerationException`, and the pipeline retries once.
+  - SDK transport retries (`Llm:MaxRetries` = 2) apply only to 408, 409, 429 and 5xx, and are separate from the AC's one retry.
+  - Prompts: an untrusted-material system rule, and passages only inside delimited blocks with `& < >` escaped, so a passage can't close its block.
+  - Hardening: the base URL is pinned (this machine sets an empty `ANTHROPIC_BASE_URL`), SDK telemetry is off, the SDK never reads `ANTHROPIC_API_KEY` from the environment, and headers are redacted from HttpClient logs. `QuestionCheck.Reason` is fixed text, never model output.
+- **Merge.**
+  - `Program.cs` had one conflict (both registrations kept).
+  - The pipeline's temporary throwing `IPassageRetriever` placeholder was removed once `AddRetrieval` was in.
+  - The prompt's length limits now come from `QuestionValidator`, so there's one source of truth (stem 2,000, option 500, explanation 4,000; structured outputs don't support `maxLength`).
+
+## Verification
+| Check | Result |
+|---|---|
+| Unit tests on the merged branch (`dotnet test tests/ProMoq.UnitTests`) | 322/322 pass |
+| Integration tests on the merged branch (`dotnet test tests/ProMoq.IntegrationTests`, Testcontainers, Tailwind built) | 90/90 pass |
+| `docker compose -p promoq-e3 up --build` (`WEB_PORT=8090`), Chrome, Fake providers | Two original 6-page PDFs on the brachial plexus, worded differently, went *Ready* (12 passages, all stamped `Fake`). New mock showed "up to 12 questions possible". Generating 10 showed "0 / 10 ready" in progress, then "10 / 10 ready" and "Start mock". Database: mock Ready with 10 requested, 10 generated, 10 passed and 0 rejected; questions numbered 1–10; each cites 2 passages, and 4 of them cite passages from both documents |
+| Live Claude call | **Not run.** No key used. The real API hasn't yet been shown to accept the schema, `fallbacks: "default"` or the effort values. That needs a manual smoke test with a key, or the E6 eval suite |
+
+## Known limits, accepted or carried forward
+- **No vector index.** The cosine query does a sequential scan over usable passages. That's fine at textbook scale (about 40k rows); an HNSW index needs its own migration.
+- **A zero vector gives a NaN similarity.** pgvector's cosine distance on a zero-norm vector is NaN, and `EmbeddingChecks` doesn't reject zero vectors. Voyage doesn't return them.
+- **Generate needs at least 5 possible questions.** Because the minimum is 5, a library with 1–4 usable passages disables Generate as well as an empty one. That's stricter than S4.1.1 AC2's "no Ready documents" wording.
+- **Worst-case wait per question.** It can reach about 3 × 300 s if the API keeps timing out: SDK retries times the request timeout, plus the pipeline's one retry.
+- **Still open from E2:** the Q2 manual checks (whole-book browser upload, one small PDF with live Voyage) and Q5 (lenient parsing hides damaged pages).
