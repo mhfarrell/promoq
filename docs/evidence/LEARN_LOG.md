@@ -186,3 +186,5 @@ E5 used 11.26M in subagents, against 18.55M for E4. Both build agents stayed und
 - **Tester sizing in `deep-review`.** It counts all changed lines, so 680 lines of tests brought in a second tester. The two testers and the full-stack reviewer overlapped on F3/F6/F11, and the contrarian downgraded or rejected 4 of the 5 mediums. Consider sizing tester slices by production lines only (UI + .NET, about 620 here; docs excluded), which would have meant one tester and saved about 0.5M tokens. Unchanged here.
 
 **Review (PR #20):** one specialist review (fullstack), approve with fixes. One low, fixed with no further round: the proposal gave the wrong line count for production code (about 620, not 680). The reviewer's note was also applied: the page-check rule now names in-page not-found and error states, so it doesn't discourage asserting a real 404 for an unmatched route.
+
+**Applied after approval (Matt, 9 Dec 2026):** deep-review now sizes tester slices by UI and .NET lines only. Test, docs and Rest lines don't count (`deep-review/SKILL.md`).
