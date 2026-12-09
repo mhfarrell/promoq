@@ -530,6 +530,7 @@ public sealed class SittingPageTests : BunitContext
 
         // The view is gone, so the failed save has nothing to revert and must not throw.
         await FluentActions.Awaiting(() => queued).Should().NotThrowAsync();
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse();
         cut.Find("[data-testid=load-error]").TextContent.Should().Contain(ExamMessages.LoadFailed);
         cut.FindAll("[data-testid=save-error]").Should().BeEmpty();
         cut.Markup.Should().NotContain(Sentinel);
