@@ -20,9 +20,13 @@ public sealed partial class DocumentProcessor(
     IDbContextFactory<AppDbContext> dbFactory,
     IEmbeddingProvider embedder,
     IOptions<DocumentOptions> options,
+    IOptions<EmbeddingOptions> embeddingOptions,
     ILogger<DocumentProcessor> logger)
 {
     private readonly DocumentOptions _options = options.Value;
+
+    /// <summary>Stamped on every saved passage, so retrieval can tell which vector space it belongs to (S3.1.1 AC4).</summary>
+    private readonly string _embeddingModel = embeddingOptions.Value.ModelKey;
 
     public async Task ProcessAsync(DocumentJob job, CancellationToken cancellationToken)
     {
@@ -156,6 +160,7 @@ public sealed partial class DocumentProcessor(
                 Position = batch[i].Position,
                 Text = batch[i].Text,
                 Embedding = new Vector(vectors[i]),
+                EmbeddingModel = _embeddingModel,
             });
         }
 
