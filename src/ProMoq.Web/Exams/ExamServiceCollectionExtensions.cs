@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 namespace ProMoq.Web.Exams;
 
 public static class ExamServiceCollectionExtensions
@@ -7,7 +9,8 @@ public static class ExamServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddExamSitting(this IServiceCollection services)
     {
-        // Implementation registered by the E4 backend work (feat/e4-sitting).
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IExamSitting, ExamSitting>();
         return services;
     }
 }
