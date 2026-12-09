@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
@@ -15,12 +16,15 @@ internal sealed partial class ApiExceptionHandler(IProblemDetailsService problem
     {
         // The middleware may already have rewritten Request.Path for re-execution; the feature keeps the original.
         var path = new PathString(httpContext.Features.Get<IExceptionHandlerPathFeature>()?.Path ?? httpContext.Request.Path);
+        var reference = ErrorReference(httpContext);
         if (!ErrorHandlingExtensions.IsApiPath(path))
         {
+            // The middleware logs the exception itself; this line ties it to the reference the Error page shows.
+            LogPageError(logger, httpContext.Request.Method, path, reference);
             return false;
         }
 
-        LogUnhandled(logger, exception, httpContext.Request.Method, path);
+        LogUnhandled(logger, exception, httpContext.Request.Method, path, reference);
 
         httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
@@ -36,6 +40,16 @@ internal sealed partial class ApiExceptionHandler(IProblemDetailsService problem
         });
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception on API request {Method} {Path}")]
-    private static partial void LogUnhandled(ILogger logger, Exception exception, string method, PathString path);
+    /// <summary>
+    /// The reference a user can quote: the same value the ProblemDetails <c>traceId</c> and the Error page show,
+    /// so it can be found in the log.
+    /// </summary>
+    private static string ErrorReference(HttpContext httpContext) => Activity.Current?.Id ?? httpContext.TraceIdentifier;
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception on API request {Method} {Path} (reference {TraceId})")]
+    private static partial void LogUnhandled(ILogger logger, Exception exception, string method, PathString path, string traceId);
+
+    [LoggerMessage(Level = LogLevel.Error,
+        Message = "Unhandled exception on page request {Method} {Path}; showing the Error page (reference {TraceId})")]
+    private static partial void LogPageError(ILogger logger, string method, PathString path, string traceId);
 }

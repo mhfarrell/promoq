@@ -30,9 +30,21 @@ public class AiProviderRegistrationTests
 
         var act = () => provider.GetRequiredService<IQuestionGenerator>();
 
-        act.Should().Throw<AiConfigurationException>();
+        act.Should().Throw<AiConfigurationException>().Which.Message.Should().NotContain("Anthropic");
         provider.GetRequiredService<IEmbeddingProvider>().Should().BeOfType<FakeEmbeddingProvider>(
             "the embedding provider is chosen independently of the generator");
+    }
+
+    [Fact]
+    public void Generator_error_never_echoes_the_provider_value()
+    {
+        var pasted = Guid.NewGuid().ToString("N");
+        using var provider = Build(new() { ["Llm:Provider"] = pasted });
+
+        var act = () => provider.GetRequiredService<IQuestionGenerator>();
+
+        act.Should().Throw<AiConfigurationException>()
+            .Which.Message.Should().Contain("LLM_PROVIDER").And.NotContain(pasted);
     }
 
     [Fact]
@@ -42,8 +54,20 @@ public class AiProviderRegistrationTests
 
         var act = () => provider.GetRequiredService<IEmbeddingProvider>();
 
-        act.Should().Throw<AiConfigurationException>();
+        act.Should().Throw<AiConfigurationException>().Which.Message.Should().NotContain("Voyage");
         provider.GetRequiredService<IQuestionGenerator>().Should().BeOfType<FakeQuestionGenerator>();
+    }
+
+    [Fact]
+    public void Embedder_error_never_echoes_the_provider_value()
+    {
+        var pasted = Guid.NewGuid().ToString("N");
+        using var provider = Build(new() { ["Embedding:Provider"] = pasted });
+
+        var act = () => provider.GetRequiredService<IEmbeddingProvider>();
+
+        act.Should().Throw<AiConfigurationException>()
+            .Which.Message.Should().Contain("EMBEDDING_PROVIDER").And.NotContain(pasted);
     }
 
     [Fact]
