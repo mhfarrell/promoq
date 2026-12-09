@@ -154,3 +154,35 @@ The lighter re-check rule worked. E4's re-check took 1.22M, against 5.7M (E2) an
 - The PR #17 back-fill was condensed although the new rule says verbatim. It is now the team lead's full output, restored verbatim from the session.
 
 The reviewer's notes were also applied. The shell line now includes the computed-path and `MSYS_NO_PATHCONV` parts. The iframe check is marked as for layout only, because it opens its own circuit.
+
+## 9 Dec 2026: E5 (results and source review)
+**Sessions:**
+- `880a8e02`: the E5 build, PR #19's deep review, the fixes and the re-check.
+- `7d50bd9b`: a resume of the session covered in the previous run. Only its delta is counted.
+
+### Tokens
+| Work | Agents | Input incl. cache | Output |
+|---|---|---|---|
+| `880a8e02` main session (56 API calls) | — | 5.98M (5.86M cache read, 0.12M cache write) | 38k |
+| E5 build (backend 33 calls, UI 45) | 2 | 4.67M | 48k |
+| E5 deep review: first pass | 5 | 2.82M | 32k |
+| E5 deep review: contrarian, then team lead | 2 | 2.44M | 61k |
+| E5 review fixes (tests) | 1 | 0.80M | 7k |
+| E5 re-check (one tester) | 1 | 0.53M | 4k |
+| **E5 subagents, total** | 11 | **11.26M** | 152k |
+| `7d50bd9b` since the last run: main | — | +1.59M | +8k |
+| `7d50bd9b` since the last run: PR #18 specialist review | 1 | 0.20M | 3k |
+
+E5 used 11.26M in subagents, against 18.55M for E4. Both build agents stayed under 50 calls. The contracts commit let the two branches merge with no conflicts, and there were no errors in any subagent.
+
+### Findings → fixes
+| # | Finding (evidence) | Fix | Where | Expected effect |
+|---|---|---|---|---|
+| 1 | Three first-pass reviewers raised the same gap: the host test only checked for a 200 from the results page. The contrarian and team lead then spent part of their passes narrowing it. The suggested `NotContain` on prose would also have passed vacuously, because of entity encoding (`880a8e02`: F3, F6, F11 and C2) | One line on asserting real-host page checks: a body marker, a `Contain` paired with each `NotContain`, and no entity-encoded text | `tester.md`, `dotnet-developer.md`, `fullstack-developer.md` | Page checks are right first time, with no review finding for them |
+| 2 | Four of 11 findings cited diff offsets, not file lines. The contrarian had to remap them (`880a8e02`: F2, F8, F9, F10) | The findings format says `line` is the file line on the branch | `deep-review/SKILL.md`, `specialist-review/SKILL.md` | Later passes go straight to the code |
+| 3 | `docker compose up` failed because another project holds host port 8080 (`880a8e02`) | Memory: run with `WEB_PORT=8090` | memory `project_local-port-8080-taken` | No failed start when Matt asks to run the app |
+
+### For Matt (not applied: review rules)
+- **Tester sizing in `deep-review`.** It counts all changed lines, so 680 lines of tests brought in a second tester. The two testers and the full-stack reviewer overlapped on F3/F6/F11, and the contrarian downgraded or rejected 4 of the 5 mediums. Consider sizing tester slices by production lines only (UI + .NET, about 620 here; docs excluded), which would have meant one tester and saved about 0.5M tokens. Unchanged here.
+
+**Review (PR #20):** one specialist review (fullstack), approve with fixes. One low, fixed with no further round: the proposal gave the wrong line count for production code (about 620, not 680). The reviewer's note was also applied: the page-check rule now names in-page not-found and error states, so it doesn't discourage asserting a real 404 for an unmatched route.

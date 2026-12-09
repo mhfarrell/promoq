@@ -51,4 +51,4 @@ Report every finding **verbatim**, most severe first, plus anything the agent fl
 - Confidence: high | medium | low
 - Changes behaviour: yes | no (medium only; a medium without it counts as yes)
 ```
-End with `Verdict: approve | approve with fixes | needs changes` and at most 3 lines of non-blocking notes. No findings is a valid result.
+`line` is the line in the file on the reviewed branch, never an offset into the diff output. End with `Verdict: approve | approve with fixes | needs changes` and at most 3 lines of non-blocking notes. No findings is a valid result.

@@ -80,4 +80,4 @@ The reviewers may read surrounding code but report only on the fixes. Their seve
 - Confidence: high | medium | low
 - Changes behaviour: yes | no (medium only; a medium without it counts as yes)
 ```
-Severity guide: **critical** = security hole, data loss or app down; **high** = wrong behaviour users will hit; **medium** = edge-case bug or missing test for changed behaviour; **low** = maintainability with a real cost. No style nits. No findings is a valid result.
+`line` is the line in the file on the reviewed branch, never an offset into the diff output. Severity guide: **critical** = security hole, data loss or app down; **high** = wrong behaviour users will hit; **medium** = edge-case bug or missing test for changed behaviour; **low** = maintainability with a real cost. No style nits. No findings is a valid result.

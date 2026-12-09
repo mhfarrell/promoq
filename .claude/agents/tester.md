@@ -30,6 +30,7 @@ Use FluentAssertions for every assertion in every test project (pinned to 7.x; v
 - Tests must be deterministic: no real clock, random seeds fixed, no order dependence.
 - Async ordering in bUnit (save order, once-only reloads, submit draining): hold each task on a `TaskCompletionSource` and release it in steps. Never assert `Times.Never` or a call count at an arbitrary moment. Confirm each such test fails once by undoing the fix temporarily with Edit, then restoring it with Edit; never use `git restore`, `checkout` or `stash` for this.
 - In a worktree, send one simple command per call from the worktree root: no `cd … &&` chains, no heredocs piped into interpreters and no scripts with computed paths. Prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`. Edit files with Edit/Write (CLAUDE.md "Shell and naming").
+- Page checks through the real host (`WebApplicationFactory` GETs): in-page not-found and error states (a `data-testid` message inside a matched route) still return 200, so the status code alone proves nothing there. Assert a `data-testid` marker or ASCII text in the body, and pair every `NotContain` with a positive `Contain`. Never assert on text the renderer entity-encodes (apostrophes, `…`, ✔, ✘).
 - Run the suite and report the exact command and counts; never claim a pass you didn't see.
 
 ## Review mode
