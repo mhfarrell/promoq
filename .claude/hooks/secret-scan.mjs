@@ -30,7 +30,8 @@ const RULES = [
   ['npm token', /\bnpm_[A-Za-z0-9]{36}\b/],
   ['SendGrid API key', /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/],
   ['Azure shared access key', /SharedAccessKey=[A-Za-z0-9+/=]{30,}/],
-  ['Bearer token', /\b[Bb]earer\s+(?![$<{]|[Yy][Oo][Uu][Rr]|[Ee][Xx][Aa][Mm][Pp][Ll][Ee]|[Tt][Oo][Kk][Ee][Nn]\b)[A-Za-z0-9._~+/-]{20,}/],
+  // The auth scheme is case-insensitive. Lower-case "bearer" is also an ordinary word, so there the token must contain a digit.
+  ['Bearer token', /\b(?:Bearer|BEARER|bearer(?=\s+\S*\d))\s+(?![$<{]|[Yy][Oo][Uu][Rr]|[Ee][Xx][Aa][Mm][Pp][Ll][Ee]|[Tt][Oo][Kk][Ee][Nn]\b)[A-Za-z0-9._~+/-]{20,}/],
   ['OpenAI-style API key', /\bsk-(?!ant-)(proj-)?[A-Za-z0-9_-]{20,}/],
   ['GitHub token', /\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})/],
   ['AWS access key', /\b(AKIA|ASIA)[A-Z0-9]{16}\b/],

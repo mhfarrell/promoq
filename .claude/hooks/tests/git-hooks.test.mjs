@@ -106,6 +106,7 @@ test('secret scan: catches more vendor formats, Voyage AI and unknown random key
     `const k3 = "${fake.long}";`,
     `{"integrity":"sha512-abc","key":"${fake.random}"}`,
     'authorization: bear' + 'er abcdefghijklmnopqrstuvwxyz0123456789',
+    'AUTHORIZATION: BEAR' + 'ER abcdefghijklmnopqrstuvwxyz0123456789',
   ];
   writeFileSync(join(repo, 'leak2.txt'), lines.join('\n') + '\n');
   execFileSync('git', ['add', 'leak2.txt'], { cwd: repo });
@@ -130,6 +131,8 @@ test('secret scan: generic rules leave hashes, paths and identifiers alone', () 
     'voyage' + 'Key = settings2.Key;',
     'voyage' + 'ApiKey = config2024abc;',
     'Authorization: Bear' + 'er <your-token>',
+    'Supports bear' + 'er authentication/authorization in the API',
+    'use bear' + 'er authentication-with-refresh-tokens',
     'request.Headers.Add("Authorization", $"Bear' + 'er {apiKey}");',
     'migrationBuilder: 20261209120000_AddPassageEmbeddingsAndQuestionSources2',
     'src/ProMoq.Web/Components/Pages/Library/UploadDocuments2024Dialog.razor.cs',
