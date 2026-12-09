@@ -72,5 +72,23 @@ All reviewers were fresh agents with no access to the author's context. Briefs h
 - **S1.1.2 AC1 navigation:** keep plain `NavLink` anchors styled with Fluent tokens. `FluentNav` 5.1's roving tabindex fails AC4. AC1 is reworded in `BACKLOG.md`.
 - **F14:** the team lead moved the CI build and test into the next PR. That's open for Matt to veto.
 
-## Re-check
-Under the review-cycle cap, the fix commits get one fresh re-check, scoped to those commits. The result is recorded below once it has run.
+## Re-check (bounded, fix commits `522b2eb..9c16110`)
+
+Reviewers (all fresh): ui-developer, dotnet-developer, tester, fullstack-developer (opus / medium), then senior-contrarian and team-lead (opus / xhigh). The .NET reviewer had no findings; the tester ran the suite (50 + 38 passing).
+
+| ID | Severity | Finding | Decision | Fix |
+|---|---|---|---|---|
+| R1 | medium, changes behaviour | The inner `<main>` scroller (the team lead's own prescription for F26) keeps the previous page's scroll offset on navigation | accept; **Matt approved one more round (option A)** | `4703a05`: the document scrolls again (`html body { height:auto; overflow:visible }` outside the layers), sticky md+ sidebar; browser pass recorded in `E1_BUILD_LOG.md` |
+| R2 | low | No keyboard scrolling with focus in the nav | accept; closed by R1's fix | same commit; PageDown verified in the browser |
+| R3 | low | `on-failure:3` doesn't restart web after a Docker daemon or host restart | accept, docs only | `e7297cd` |
+| R4 | low | The build log credited `WEB_PORT` to the review | accept | `e7297cd` |
+| R5 | low | The down-database test's freed port could reach another test Postgres | accept | `e625ddf`: unique password |
+| X1 | low (contrarian) | The page error's reference entry had no exception; only console scopes linked it to the stack | accept | `e625ddf`: exception logged with the reference, `IncludeScopes` removed, test shown to fail on the old code |
+
+Contrarian disputes that changed the outcome: R2's premise (not a regression) and the choice of fix (b) over (a) for R1, because (b) keeps Blazor's and the browser's scroll handling, including Back.
+
+Not fixed, logged: the brand link in the header is still underlined and brand-coloured (Fluent's unlayered `a` rule).
+
+Final scoped re-check of `4703a05` (Matt-approved round, one fresh ui-developer): the override is correct (`html body` 0,0,2 beats Fluent's unlayered `body` rule whatever the load order; no overlay relied on the locked body). One **medium, no behaviour change**: no automated regression test for "each page opens at the top". Under the cap it is recorded, not re-reviewed: the manual browser check is in `E1_BUILD_LOG.md`, and a Playwright journey (scroll a long page, navigate, assert `window.scrollY == 0` and the document is the scroller) is added to the E6 follow-ups.
+
+**Outcome:** no open critical, high or behaviour-changing medium. PR #7 merges into `dev`.

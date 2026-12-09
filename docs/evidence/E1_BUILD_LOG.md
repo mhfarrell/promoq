@@ -55,3 +55,4 @@ Manual, S1.1.1 AC1, the Compose path, which has no automated test until CI. Each
 - **First `/api` endpoint:** always write ProblemDetails whatever the Accept header; map `BadHttpRequestException` to 400 (F11/F20).
 - **E3:** model-ID format check (C3); AI work only from a user event or once interactive (prerendering runs `OnInitializedAsync` twice); room in `IQuestionGenerator` for the S3.2.3 check.
 - **Before E2 UI work:** an inner dev loop (Postgres on 127.0.0.1 through a Compose profile, `UserSecretsId`). `dotnet run` outside Development can't find static assets.
+- **E6 Playwright:** a journey that scrolls a long page, navigates through the nav and asserts the new page opens at the top (`window.scrollY == 0`, document is the scroller). Also check the header brand link, which still gets Fluent's underline.
