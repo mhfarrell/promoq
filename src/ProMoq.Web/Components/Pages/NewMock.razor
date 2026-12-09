@@ -87,8 +87,8 @@ else
             @if (Generating)
             {
                 <p class="mt-3" data-testid="generating-help">
-                    Each question is checked against your material before it counts as ready. You can leave this page and
-                    come back; generation carries on.
+                    Each question is checked against your material before it counts as ready. Generation carries on if you
+                    leave this page. To come back, bookmark it or keep its address.
                 </p>
             }
             else if (_progress.CanStart)
@@ -104,7 +104,8 @@ else
             }
             else
             {
-                <div role="alert" class="mt-4" data-testid="failed">
+                @* No role="alert": the status live region below already announces the outcome. *@
+                <div class="mt-4" data-testid="failed">
                     <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
                         @(_progress.Status == MockStatus.Failed ? FailureText(_progress) : "No questions passed checks, so this mock can't be started.")
                     </FluentMessageBar>
@@ -116,6 +117,10 @@ else
         @if (_progressError is not null)
         {
             <p class="mt-3" data-testid="progress-error">@_progressError</p>
+            @if (_progressStopped)
+            {
+                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="CheckAgainAsync" data-testid="check-again">Check again</FluentButton>
+            }
         }
     </section>
 }
