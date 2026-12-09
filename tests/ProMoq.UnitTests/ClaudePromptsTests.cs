@@ -114,6 +114,26 @@ public partial class ClaudePromptsTests
     }
 
     [Fact]
+    public void S3_2_3_AC1_Prompt_states_the_length_limits()
+    {
+        ClaudePrompts.GenerationSystemPrompt.Should()
+            .Contain("the stem at most 2000 characters, each option at most 500, the explanation at most 4000")
+            .And.Contain("all different even ignoring letter case and surrounding spaces");
+    }
+
+    [Fact]
+    public void S3_2_3_AC1_Schema_states_lengths_in_descriptions()
+    {
+        var schema = System.Text.Json.JsonSerializer.Serialize(ClaudeOutput.QuestionSchema);
+
+        schema.Should().NotContain("maxLength").And.NotContain("minLength")
+            .And.Contain("The question, at most 2000 characters.")
+            .And.Contain("each at most 500 characters")
+            .And.Contain("At most 500 characters.")
+            .And.Contain("at most 4000 characters");
+    }
+
+    [Fact]
     public void Generation_needs_at_least_one_passage()
     {
         var act = () => ClaudePrompts.GenerationUserMessage([]);
