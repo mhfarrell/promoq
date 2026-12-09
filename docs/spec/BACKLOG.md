@@ -51,6 +51,7 @@ New mock (N questions) ─► pick N random seed passages across all docs    │
 | `LLM_PROVIDER` | `Fake` or `Anthropic` | `Fake` |
 | `LLM_API_KEY` | Claude API key | empty |
 | `LLM_MODEL` | Claude model ID | `claude-opus-5-5` |
+| `LLM_EFFORT` | Claude effort: `low`, `medium`, `high`, `xhigh` or `max` (thinking can't be turned off on this model) | `medium` |
 | `EMBEDDING_PROVIDER` | `Fake` or `Voyage` | `Fake` |
 | `VOYAGE_API_KEY` | Voyage AI API key | empty |
 | `VOYAGE_MODEL` | Voyage model | `voyage-4` |

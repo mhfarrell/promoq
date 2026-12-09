@@ -7,6 +7,7 @@ data:
   ASPNETCORE_ENVIRONMENT: Production
   Llm__Provider: Fake
   Llm__Model: claude-opus-5-5
+  Llm__Effort: medium
   Embedding__Provider: Fake
   Embedding__Model: voyage-4
   Embedding__Dimensions: "1024"
