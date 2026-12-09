@@ -6,7 +6,7 @@
 
 <PageTitle>Mock · ProMoq</PageTitle>
 
-<PageHeader Title="Mock" Description="Choose one answer per question. Each answer saves as you choose it." />
+<PageHeader Title="Mock" Description="@(_view is { Submitted: false, Questions.Count: > 0 } && _refusal is null ? "Choose one answer per question. Each answer saves as you choose it." : null)" />
 
 <div class="@PanelClass">
     @* One heading for every state, so focus can move to it when the view or the question changes. *@
@@ -123,9 +123,9 @@
                 else
                 {
                     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                        <p class="m-0">Submit when you're done; you can't change answers afterwards.</p>
+                        <p id="submit-help" class="m-0">Submit when you're done; you can't change answers afterwards.</p>
                         <FluentButton @ref="_submitButton" Appearance="ButtonAppearance.Primary" OnClick="RequestSubmitAsync"
-                                      Disabled="@(_submitting || _preparing)" Loading="@(_submitting || _preparing)" data-testid="submit">Submit</FluentButton>
+                                      Disabled="@(_submitting || _preparing)" Loading="@(_submitting || _preparing)" aria-describedby="submit-help" data-testid="submit">Submit</FluentButton>
                     </div>
                 }
 

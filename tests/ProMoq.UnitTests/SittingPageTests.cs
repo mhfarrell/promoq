@@ -121,6 +121,29 @@ public sealed class SittingPageTests : BunitContext
 
     [Fact]
     [Trait("Story", "S6.3.1")]
+    public void S631_NoHintWhenSubmitted()
+    {
+        Started(View(0, 1, null) with { Submitted = true, Score = new AttemptScore(1, 3) });
+
+        var cut = RenderPage();
+
+        cut.FindAll("[data-testid=page-description]").Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Story", "S6.3.1")]
+    public void S631_SubmitDescribed()
+    {
+        Started(View(null, null, null));
+
+        var cut = RenderPage();
+
+        cut.Find("[data-testid=submit]").GetAttribute("aria-describedby").Should().Be("submit-help");
+        cut.Find("#submit-help").TextContent.Should().Contain("can't change answers");
+    }
+
+    [Fact]
+    [Trait("Story", "S6.3.1")]
     public void S631_AnsweredProgress()
     {
         Started(View(3, null, null));

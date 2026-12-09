@@ -70,7 +70,7 @@ public sealed partial class NewMock : IDisposable
     private const string PanelClass = MockFlowClasses.Panel;
     private const string FocusClass = MockFlowClasses.Focus;
 
-    private int MaxCount =>Math.Min(IMockGenerator.MaxQuestions, _possible ?? 0);
+    private int MaxCount => Math.Min(IMockGenerator.MaxQuestions, _possible ?? 0);
 
     private bool EnoughMaterial => _possible is { } possible && possible >= IMockGenerator.MinQuestions;
 
