@@ -62,7 +62,7 @@ Write the review to `docs/evidence/reviews/YYYY-MM-DD-<target>.md` (create the f
 - accepted findings in full; deferred and rejected ones with the team lead's one-line reason
 - the contrarian's disputes that changed the outcome
 
-Then show the user the verdict, the accepted findings (most severe first) and the file path. Don't apply fixes unless the user asks; when they do, route each fix to the matching specialist, then run **one** re-check of the fixes with a fresh `specialist-review` scoped to the fix commits, never another `deep-review`. Low or wording-only findings from that re-check are fixed, covered by tests and recorded, with no further round. Only a critical or high finding, or a medium one that changes behaviour, justifies another round, and only after asking the user (see the review-cycle cap in `CLAUDE.md`).
+Then show the user the verdict, the accepted findings (most severe first) and the file path. Don't apply fixes unless the user asks; when they do, route each fix to the matching specialist, then run **one** re-check of the fixes by a fresh reviewer, scoped to the fix commits: a `specialist-review`, or a `deep-review` limited to the fix commits when the fixes span several areas. The reviewer may read surrounding code but reports only on the fixes, and its severity labels decide. Findings that aren't critical, high or a behaviour-changing medium are fixed, covered by a test where one applies and recorded in the PR, with no further round. Only a critical or high finding, or a medium the reviewer says changes behaviour, justifies another round, and only after asking the user (see the review-cycle cap in `CLAUDE.md`).
 
 ## Findings format (give this to every reviewer)
 ```
