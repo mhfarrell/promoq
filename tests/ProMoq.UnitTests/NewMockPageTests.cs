@@ -2,6 +2,7 @@ using Bunit;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Moq;
 using ProMoq.Web.Components.Pages;
@@ -48,8 +49,10 @@ public sealed class NewMockPageTests : BunitContext
         var cut = Render<NewMock>();
 
         var text = cut.Find("[data-testid=no-material]").TextContent;
-        text.Should().Contain("different embedding provider or model can't be used");
+        text.Should().Contain("If your documents are already Ready");
+        text.Should().Contain("different embedding provider or model");
         text.Should().Contain("upload them again, or reset with docker compose down -v");
+        text.Should().Contain("(this deletes all documents and mocks)");
         cut.Find("[data-testid=generate]").HasAttribute("disabled").Should().BeTrue();
         cut.Find("[data-testid=library-link]").GetAttribute("href").Should().Be("library");
     }
@@ -59,6 +62,8 @@ public sealed class NewMockPageTests : BunitContext
     {
         _generator.Setup(g => g.GetProgressAsync(_id, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException(Sentinel));
+        var logger = new Mock<ILogger<NewMock>>();
+        Services.AddSingleton(logger.Object);
         var cut = RenderAt(_id.ToString(), Fast);
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=check-again]"), TimeSpan.FromSeconds(10));
@@ -66,13 +71,22 @@ public sealed class NewMockPageTests : BunitContext
 
         ProgressCalls().Should().Be(NewMock.MaxProgressFailures);
         cut.Find("[data-testid=progress-error]").TextContent.Should().Contain("stopped trying");
+        cut.Find("[data-testid=announcer]").TextContent.Should().Contain("stopped trying");
         cut.Markup.Should().NotContain(Sentinel);
+        Warnings(logger).Should().Be(1);
 
         cut.Find("[data-testid=check-again]").Click();
 
         WaitForCalls(NewMock.MaxProgressFailures + 3);
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=check-again]").Should().BeEmpty());
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=check-again]"), TimeSpan.FromSeconds(10));
+        ProgressCalls().Should().Be(2 * NewMock.MaxProgressFailures);
+        Warnings(logger).Should().Be(2);
     }
+
+    private static int Warnings(Mock<ILogger<NewMock>> logger) =>
+        logger.Invocations.Count(i => i.Method.Name == nameof(ILogger.Log) && i.Arguments[0] is LogLevel.Warning);
 
     [Fact]
     public void S411_TooFewForMinimum()
