@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using ProMoq.Web.Ai;
 
 namespace ProMoq.Web.Mocks;
@@ -16,6 +17,12 @@ public enum QuestionDefect
     TooLong,
     NoCitations,
     UnknownCitation,
+
+    /// <summary>
+    /// The question depends on option order, which the shuffle (S3.2.3 AC5) changes: an "all/none of the above" option,
+    /// or an explanation naming an option by letter or position.
+    /// </summary>
+    OrderDependent,
 }
 
 /// <summary>Result of <see cref="QuestionValidator.Validate"/>. <see cref="Question"/> is set only when valid.</summary>
@@ -28,7 +35,7 @@ public sealed record QuestionValidation(GeneratedQuestion? Question, QuestionDef
 /// The code checks (S3.2.3 AC1, S3.2.1 AC1 and AC3), run on untrusted model output before the one model check. Pure: no
 /// I/O. A valid question comes back normalised: text trimmed, cited IDs de-duplicated in first-seen order.
 /// </summary>
-public static class QuestionValidator
+public static partial class QuestionValidator
 {
     /// <summary>Longest stem kept, in characters: room for a clinical vignette, not for runaway output.</summary>
     public const int MaxStemLength = 2_000;
@@ -95,6 +102,12 @@ public static class QuestionValidator
             return Fail(QuestionDefect.TooLong);
         }
 
+        // The prompt forbids both; this enforces it, because the shuffle would make either one wrong (S3.2.3 AC5).
+        if (Array.Exists(options, o => PositionalOption().IsMatch(o)) || OptionReference().IsMatch(explanation))
+        {
+            return Fail(QuestionDefect.OrderDependent);
+        }
+
         if (question.CitedPassageIds is null || question.CitedPassageIds.Count == 0)
         {
             return Fail(QuestionDefect.NoCitations);
@@ -111,4 +124,17 @@ public static class QuestionValidator
     }
 
     private static QuestionValidation Fail(QuestionDefect defect) => new(null, defect);
+
+    /// <summary>"All of the above", "none of these", "both of the options" and the like.</summary>
+    [GeneratedRegex(@"\b(all|none|both|neither)\s+of\s+the\s+(above|options|answers|choices|these)\b|\b(all|none|neither)\s+of\s+these\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PositionalOption();
+
+    /// <summary>
+    /// "Option B", "answer (C)", "choices A and D", "the first option". The letter must be an upper-case A–D, so prose such
+    /// as "answer a question" doesn't match.
+    /// </summary>
+    [GeneratedRegex(@"\b(?i:options?|answers?|choices?)\s*\(?[A-D]\b|\b(?i:first|second|third|fourth|last)\s+(?i:option|answer|choice)\b",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex OptionReference();
 }

@@ -76,7 +76,7 @@ Branch `feat/e3-question-generation`, from `dev` at `fe5b7f3`.
 - **H4:** no filter on seed quality, so index pages and captions can become seeds.
 - **H5:** no live call has run, so the fallback beta is unverified.
 - **Recommended live smoke test:** one 5-question mock with real keys before E4 relies on Claude output. Record whether the API accepts the schema, effort and fallback beta, the spread of correct-answer positions, the share of questions citing the seed, and any max_tokens stops.
-- **C2: done (Matt, 9 Dec 2026).** S3.2.3 AC5: options are shuffled with a seeded permutation after the code checks and before the Claude check, and the correct index is remapped. The live smoke test should still record the position spread.
+- **C2: done (Matt, 9 Dec 2026).** S3.2.3 AC5: options are shuffled with a seeded permutation after the code checks and before the Claude check, and the correct index is remapped. The live smoke test should still record the position spread. **PR #16 review (low):** the prompt's "no letters, no all/none of the above" rule was prompt-only. Fixed with a code check, `QuestionDefect.OrderDependent`, which rejects (and counts) such questions before the shuffle; tests `S3_2_3_AC5_*` in `QuestionValidatorTests`.
 - **RC2:** a run cut short by a store error (or a restart) ends Ready with Passed + Rejected < Requested, and the page doesn't say it stopped early. Pair it with the F6 rider in E4.
 - **R5:** the SQL-shape test proves `RelatedQuery`, not that `FindRelatedAsync` uses it.
 - **Focus loss on `RetryLoadAsync`'s "Try again"** (existed before E3, the same pattern as R2).

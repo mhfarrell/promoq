@@ -129,4 +129,32 @@ public class QuestionValidatorTests
         "explanation" => Valid(explanation: new string('e', QuestionValidator.MaxExplanationLength + extra)),
         _ => throw new ArgumentOutOfRangeException(nameof(field)),
     };
+
+
+    [Theory]
+    [InlineData("All of the above")]
+    [InlineData("none of these")]
+    [InlineData("Both of the options")]
+    [InlineData("Neither of the above")]
+    public void S3_2_3_AC5_Positional_option_fails(string option) =>
+        QuestionValidator.Validate(Valid(options: ["Femur", "Tibia", "Humerus", option]), Retrieved).Defect
+            .Should().Be(QuestionDefect.OrderDependent);
+
+    [Theory]
+    [InlineData("Option C is right: the femur is longest.")]
+    [InlineData("The answer (A) is the femur.")]
+    [InlineData("Choices B and D are shorter bones.")]
+    [InlineData("The first option is wrong because the tibia is shorter.")]
+    [InlineData("So the last answer can't be right.")]
+    public void S3_2_3_AC5_Letter_in_reason_fails(string explanation) =>
+        QuestionValidator.Validate(Valid(explanation: explanation), Retrieved).Defect
+            .Should().Be(QuestionDefect.OrderDependent);
+
+    [Theory]
+    [InlineData("To answer a question like this, compare lengths: the femur is longest.")]
+    [InlineData("Vitamin D and calcium matter, but the femur is the longest bone.")]
+    [InlineData("The first rib is short; the femur is the longest bone.")]
+    public void S3_2_3_AC5_Plain_reason_passes(string explanation) =>
+        QuestionValidator.Validate(Valid(explanation: explanation), Retrieved).IsValid
+            .Should().BeTrue();
 }
