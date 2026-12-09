@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SessionStart: enable the git secret check, and reload the last progress backup (if work is pending)
 // so a session started after /clear, compaction or a restart picks up where the last one stopped.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { readInput, ensureGitHooks, git, projectDir } from './lib.mjs';
 
@@ -23,6 +23,16 @@ if (existsSync(latest)) {
     `Pending work was backed up before this session started (source: ${input.source || 'unknown'}). ` +
       'Review it, confirm with the user what to continue, and do not redo finished steps:\n\n' +
       readFileSync(latest, 'utf8'),
+  );
+}
+
+const pending = join(projectDir, '.claude', 'learn', 'pending');
+const current = input.session_id ? `${input.session_id}.md` : '';
+const digests = existsSync(pending) ? readdirSync(pending).filter((f) => f.endsWith('.md') && f !== current) : [];
+if (digests.length) {
+  out.push(
+    `${digests.length} session digest(s) are waiting in .claude/learn/pending/. ` +
+      'Mention once, in one line, that the user can run /learn to tune the setup from them; do not run it unasked.',
   );
 }
 
