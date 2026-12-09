@@ -12,6 +12,7 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 - `main`: stable, **Matt only**. Claude Code never commits, pushes or merges to `main`.
 - `dev`: the integration branch. Claude Code never pushes to it directly; changes arrive by PR.
 - Work on a feature branch from `dev` (`git switch dev && git pull && git switch -c <type>/<short-name>`), push it, and open the PR with `gh pr create --base dev`.
+- Other Claude sessions can share this working tree and switch its branch mid-run: check `git branch --show-current` before editing, and run a long multi-agent job in its own `git worktree`.
 - Claude Code may merge a PR into `dev` once a fresh review has passed: it approved with no findings, or its fixes had their one re-check (see the review-cycle cap below) and no critical, high or behaviour-changing medium finding is left unfixed. Fixes for the re-check's other findings may merge without another review; flagging them to Matt is informational, not a wait. Matt merges `dev` into `main`.
 
 ### Guards are a soft gate, not a hard one
