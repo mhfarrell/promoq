@@ -398,6 +398,10 @@ public class ExamSittingTests(PostgresAppFactory factory)
 
         var review = host.Services.GetRequiredService<IAttemptReview>();
         (await review.GetAsync(attemptId, CancellationToken.None)).Status.Should().Be(AttemptReviewStatus.NotSubmitted);
+        // Markers and ASCII only: the page's fixed text and marks are HTML-encoded in the prerendered body.
+        var early = await (await client.GetAsync($"/results/{attemptId}")).Content.ReadAsStringAsync();
+        early.Should().Contain("data-testid=\"not-submitted\"");
+        early.Should().NotContain(SeededExplanation);
 
         (await sitting.SubmitAsync(attemptId, CancellationToken.None)).Should().Be(new AttemptScore(1, 2));
         (await sitting.GetAsync(attemptId, CancellationToken.None))!.Submitted.Should().BeTrue();
@@ -412,6 +416,13 @@ public class ExamSittingTests(PostgresAppFactory factory)
         reviewed.Review!.Score.Should().Be(new AttemptScore(1, 2));
         var results = await client.GetAsync($"/results/{attemptId}");
         results.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await results.Content.ReadAsStringAsync();
+        body.Should().Contain("Score: 1 / 2 (50%)");
+        body.Should().Contain(SeededExplanation, "the pre-submit NotContain is not vacuous");
+        body.Should().NotContain("data-testid=\"load-error\"");
+        var list = await (await client.GetAsync("/results")).Content.ReadAsStringAsync();
+        list.Should().Contain($"href=\"results/{attemptId:D}\"");
+        list.Should().NotContain("data-testid=\"load-error\"");
 
         generator.VerifyNoOtherCalls();
         embedder.VerifyNoOtherCalls();

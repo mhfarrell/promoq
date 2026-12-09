@@ -218,6 +218,40 @@ public sealed class AttemptResultPageTests : BunitContext
     }
 
     [Fact]
+    public void S5_1_1_ErrorThenRetry()
+    {
+        _review.SetupSequence(r => r.GetAsync(_attemptId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel))
+            .ReturnsAsync(FoundResult(_attemptId, new AttemptScore(1, 1), Question(1, selected: 0, correct: 0)));
+        var cut = RenderPage();
+        cut.Find("[data-testid=load-error]").TextContent.Should().Contain(ReviewText.LoadFailed);
+
+        cut.Find("[data-testid=retry]").Click();
+
+        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
+        cut.Find("[data-testid=score]").TextContent.Should().Be("Score: 1 / 1 (100%)");
+        _review.Verify(r => r.GetAsync(_attemptId, It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public void S5_1_1_NewIdLoadsNew()
+    {
+        var other = Guid.NewGuid();
+        Found(new AttemptScore(1, 1), Question(1, selected: 0, correct: 0));
+        _review.Setup(r => r.GetAsync(other, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(FoundResult(other, new AttemptScore(0, 2), Question(1, 1, 0), Question(2, null, 3)));
+        var cut = RenderPage();
+        cut.Find("[data-testid=score]").TextContent.Should().Be("Score: 1 / 1 (100%)");
+
+        cut.Render(p => p.Add(s => s.AttemptId, other));
+
+        cut.Find("[data-testid=score]").TextContent.Should().Be("Score: 0 / 2 (0%)");
+        Questions(cut).Should().HaveCount(2);
+        _review.Verify(r => r.GetAsync(other, It.IsAny<CancellationToken>()), Times.Once());
+        _review.Verify(r => r.GetAsync(_attemptId, It.IsAny<CancellationToken>()), Times.Once());
+    }
+
+    [Fact]
     public void S5_1_1_FoundWithoutReview()
     {
         Returns(new AttemptReviewResult(AttemptReviewStatus.Found, null));
@@ -246,8 +280,11 @@ public sealed class AttemptResultPageTests : BunitContext
         _review.Setup(r => r.GetAsync(_attemptId, It.IsAny<CancellationToken>())).ReturnsAsync(result);
 
     private void Found(AttemptScore score, params ReviewQuestion[] questions) =>
-        Returns(new AttemptReviewResult(AttemptReviewStatus.Found,
-            new AttemptReview(_attemptId, Guid.NewGuid(), new DateTimeOffset(2026, 12, 9, 14, 5, 0, TimeSpan.Zero), score, questions)));
+        Returns(FoundResult(_attemptId, score, questions));
+
+    private static AttemptReviewResult FoundResult(Guid attemptId, AttemptScore score, params ReviewQuestion[] questions) =>
+        new(AttemptReviewStatus.Found,
+            new AttemptReview(attemptId, Guid.NewGuid(), new DateTimeOffset(2026, 12, 9, 14, 5, 0, TimeSpan.Zero), score, questions));
 
     private static ReviewQuestion Question(int number, int? selected, int correct, params ReviewSource[] sources) =>
         new(number, $"Stem {number}", [.. Enumerable.Range(0, 4).Select(i => $"Q{number} option {i}")], selected, correct,

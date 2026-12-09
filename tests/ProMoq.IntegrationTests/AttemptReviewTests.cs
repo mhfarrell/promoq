@@ -85,6 +85,12 @@ public class AttemptReviewTests(PostgresAppFactory factory)
         var source = question.Sources.Should().ContainSingle().Subject;
         source.Should().Be(new ReviewSource(passages[0], false, "Gray's Anatomy (1918).pdf", 12, ReviewExcerpt.Create(longText)));
         source.Excerpt.Should().StartWith("The femur is the longest bone.").And.EndWith(ReviewText.Ellipsis);
+
+        // The review's link opens that passage on the real host. Not-found is a 200 too, so check the body.
+        using var client = factory.CreateClient();
+        var page = await (await client.GetAsync("/" + ReviewText.SourceHref(passages[0]))).Content.ReadAsStringAsync();
+        page.Should().Contain("longest bone.");
+        page.Should().NotContain("data-testid=\"not-found\"");
     }
 
     [Fact]
