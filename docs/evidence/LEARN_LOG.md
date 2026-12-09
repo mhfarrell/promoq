@@ -115,3 +115,42 @@ One bounded re-check of the fix commit follows.
 **Re-check (PR #15):** approve with fixes, two lows, both fixed with no further round under the cap.
 - Step 2's single-reviewer pick still applied to multi-area re-checks. Step 2 now says to launch one agent per area, classified with its table.
 - The final call in a `deep-review` re-check wasn't mentioned. It now says the team lead decides there too.
+
+## 9 Dec 2026: E4 Taking the exam
+Sessions covered:
+- `7d50bd9b`, the E4 build, deep review, fixes and re-check (still live when this ran; E4 was finished).
+- The rest of `2adcd778`: PRs #14–#16 and the C2 shuffle AC. An earlier run had already covered this session, so only the change since then is counted.
+
+### Tokens (from the digests; tokens only)
+| Session / phase | Agents | Input incl. cache | Output |
+|---|---|---|---|
+| `7d50bd9b` main session (105 API calls) | — | 17.8M (17.49M cache read, 0.30M cache write) | 63k |
+| E4 build (backend 59 calls, UI 33) | 2 | 6.18M | 84k |
+| E4 deep review: first pass | 6 | 3.85M | 51k |
+| E4 deep review: contrarian, then team lead | 2 | 3.34M | 92k |
+| E4 review fixes (page and tests, integration tests) | 2 | 3.06M | 34k |
+| E4 re-check (lighter rule: UI, tests, docs) | 3 | 1.22M | 20k |
+| E4 re-check fixes | 1 | 0.91M | 12k |
+| **E4 subagents, total** | 16 | **18.55M** | 293k |
+| `2adcd778` since the last run: main | — | +28.38M | +49k |
+| `2adcd778` since the last run: subagents (PRs #14–#16 reviews, shuffle AC 2.86M) | 10 | 5.97M | 109k |
+
+The lighter re-check rule worked. E4's re-check took 1.22M, against 5.7M (E2) and 7.1M (E3) for full deep-review re-checks. It still found three test-quality mediums and fixed them in one round.
+
+### Findings → fixes
+| # | Finding (evidence) | Fix | Where | Expected effect |
+|---|---|---|---|---|
+| 1 | Three E4 agents broke the worktree shell rule: two self-reported, and a tester's sed quoting failed (`7d50bd9b`). The rule is in `CLAUDE.md`, but no agent definition has it | One line in each building agent's definition | `ui-developer.md`, `tester.md`, `dotnet-developer.md`, `fullstack-developer.md` | No refused or broken shell calls in worktrees |
+| 2 | The review-fix agent wrote bUnit ordering and once-only tests that relied on timing. The re-check flagged two as mediums and asked for a missing assertion, which cost an extra fix agent (0.91M, 28 calls) (`7d50bd9b`) | Hold tasks on `TaskCompletionSource`; no point-in-time `Times.Never`; revert the fix once to see each test fail | `ui-developer.md`, `tester.md` | Async page tests survive the re-check first time |
+| 3 | The 360px smoke check cost about 15 main-session calls: a window resize that didn't apply, headless `--window-size` crops at about 500px that looked like a layout bug, and a cross-origin iframe blocked by `X-Frame-Options` (`7d50bd9b`) | Document the working method: a same-origin iframe, comparing `scrollWidth` with `clientWidth` | `ui-developer.md`, `fullstack-developer.md` | A one-call viewport check, and no false layout alarms |
+| 4 | The team lead's ordered fix list was never saved, because it came back inline and step 4 only asked for the verdict and fix list. The advisor caught the gap after the merge (`7d50bd9b`) | Save the team lead's output verbatim at once, and record it in full. The PR #17 record was back-filled with the team lead's output, restored verbatim from the session | `deep-review/SKILL.md`, `reviews/2026-12-09-pr17-e4-take-exam.md` | Review evidence is complete without a follow-up PR |
+
+### For Matt (not applied)
+- **A guard blocked legitimate work.** A re-check reviewer set `core.hooksPath` in a throwaway scratch repo while reproducing a hook test, and `commit-guard` blocked it (`2adcd778`). The guard matches on command text, so it can't tell a scratch repo from this one. Consider exempting commands whose working directory is outside the project. The guard is unchanged here.
+- **The backend build agent ran to 59 calls and 4.3M**, over the roughly 50-call guide, mainly on 16 Postgres concurrency tests. Next time a lock- or race-heavy service needs its race tests, give them to their own `tester` agent.
+
+**Review (PR #18):** one specialist review (fullstack), approve with fixes. Two lows, both fixed with no further round:
+- "Revert the fix once" didn't say how, and an agent might reach for `git restore` or `stash` and lose work. The rule now says to undo the fix temporarily with Edit and restore it with Edit, never git.
+- The PR #17 back-fill was condensed although the new rule says verbatim. It is now the team lead's full output, restored verbatim from the session.
+
+The reviewer's notes were also applied. The shell line now includes the computed-path and `MSYS_NO_PATHCONV` parts. The iframe check is marked as for layout only, because it opens its own circuit.

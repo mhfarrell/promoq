@@ -54,12 +54,12 @@ One `senior-contrarian` agent (xhigh effort from its definition). Brief it with 
 3. give a one-paragraph view of the change as a whole
 
 ## 3. Final say: team lead
-One `team-lead` agent with **`effort: "xhigh"`** (passed on the Agent call; its default is medium). Brief it with the diff command, all `F#` findings, and the contrarian's full output. It decides **accept / defer / reject** for every `F#` and `C#` with one line each, and gives the overall verdict (**approve**, **approve with fixes** or **block**) and an ordered fix list.
+One `team-lead` agent with **`effort: "xhigh"`** (passed on the Agent call; its default is medium). Brief it with the diff command, all `F#` findings, and the contrarian's full output. It decides **accept / defer / reject** for every `F#` and `C#` with one line each, and gives the overall verdict (**approve**, **approve with fixes** or **block**) and an ordered fix list. It returns its output inline; save it verbatim to a scratchpad file at once, because step 4 records it in full.
 
 ## 4. Record and report
 Write the review to `docs/evidence/reviews/YYYY-MM-DD-<target>.md` (create the folder if needed), because review evidence is one of the assessment criteria:
 - target, diff size, and the reviewers run (agent, model, effort, count)
-- the team lead's verdict and fix list
+- the team lead's output verbatim: verdict, every ruling and the ordered fix list
 - accepted findings in full; deferred and rejected ones with the team lead's one-line reason
 - the contrarian's disputes that changed the outcome
 
