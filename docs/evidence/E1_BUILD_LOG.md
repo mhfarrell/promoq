@@ -25,7 +25,8 @@ Phase 1 left named seams (`AddAiProviders`, `ValidateAiConfiguration`, `AddAppEr
 | Real providers stop startup with "not available yet" until E2/E3; never a silent Fake fallback | Claude | A user who asks for Claude must never get canned questions without knowing |
 | Nav uses plain `NavLink` anchors with Fluent tokens, not `FluentNav` | **Matt**, after the review flagged the conflict | `FluentNav` 5.1 makes only one item tabbable, which fails S1.1.2 AC4 (keyboard). AC1 reworded in `BACKLOG.md` |
 | Keep `Prep/GreysAnatomy.pdf` (14 MB, full book) and merge normally | **Matt** | The reviewers recommended against it (size, page count, metadata, UK status); Matt overruled |
-| `WEB_PORT` for the host port; web `restart: on-failure:3`; db healthcheck over TCP | Claude, from review findings C2 and F15 | Port 8080 was taken on this machine. A config error should stop, not loop. The socket healthcheck could pass during Postgres init |
+| `WEB_PORT` sets the host port (default 8080) | Claude, during the manual acceptance check (before the review) | Port 8080 was taken on this machine by another project's container |
+| Web `restart: on-failure:3`; db healthcheck over TCP | Claude, from review findings C2 and F15 | A config error should stop, not loop (trade-off: web isn't restarted after a Docker daemon or host restart; run `docker compose up -d` again). The socket healthcheck could pass during Postgres init |
 | CI build and test brought forward to the next PR, before E2 | team lead (open for Matt to veto) | The new tests only run when someone remembers |
 
 ## Acceptance checks run by the orchestrator

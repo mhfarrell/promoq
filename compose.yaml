@@ -28,7 +28,7 @@ services:
       timeout: 3s
       retries: 5
       start_period: 20s
-    restart: on-failure:3   # a configuration error stops the app after 3 tries instead of looping
+    restart: on-failure:3   # a configuration error stops the app after 3 tries instead of looping. Trade-off: web is not restarted after a Docker daemon or host restart; run `docker compose up -d` again
 
   db:
     image: pgvector/pgvector:pg17
