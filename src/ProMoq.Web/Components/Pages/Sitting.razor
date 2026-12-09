@@ -1,0 +1,126 @@
+@page "/mocks/{MockId:guid}"
+@using ProMoq.Web.Exams
+
+@* Interactive through Routes (InteractiveServer in App.razor). Stems and options are model output: they render as
+   text only, never MarkupString. Before submit the page has no correct answers to show (AttemptView carries none). *@
+
+<PageTitle>Mock · ProMoq</PageTitle>
+
+<h1 class="mb-4">Mock</h1>
+
+@* One heading for every state, so focus can move to it when the view or the question changes. *@
+<h2 id="section-heading" tabindex="-1" @ref="_heading" class="mb-2" data-testid="section-heading">@HeadingText</h2>
+
+@if (_refusal is not null)
+{
+    <section aria-labelledby="section-heading" data-testid="refused">
+        <p class="mb-3" data-testid="refusal">@_refusal</p>
+        <a href="mocks/new" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+           data-testid="new-mock-link">Set up a new mock</a>
+    </section>
+}
+else if (_loadError is not null)
+{
+    <section aria-labelledby="section-heading">
+        <div role="alert" data-testid="load-error">
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_loadError</FluentMessageBar>
+        </div>
+        <div class="mt-2 flex flex-wrap gap-2">
+            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="RetryAsync" data-testid="retry">Try again</FluentButton>
+            <a href="mocks/new" class="self-center rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+               data-testid="new-mock-link">Set up a new mock</a>
+        </div>
+    </section>
+}
+else if (_view is null)
+{
+    <p data-testid="loading">Loading your mock…</p>
+}
+else if (_view.Submitted)
+{
+    <section aria-labelledby="section-heading" data-testid="result">
+        @if (_lockedNotice)
+        {
+            <p class="mb-2" data-testid="locked">@ExamMessages.Locked</p>
+        }
+        @if (_view.Score is { } score)
+        {
+            <p class="m-0 text-lg font-semibold" data-testid="score">@ScoreText(score)</p>
+        }
+        <p class="mt-2" data-testid="review-note">A detailed review of each question is coming soon.</p>
+        <a href="mocks/new" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+           data-testid="new-mock-link">Set up a new mock</a>
+    </section>
+}
+else if (_view.Questions.Count == 0)
+{
+    <p data-testid="empty">@ExamMessages.NoQuestions</p>
+}
+else
+{
+    var question = _view.Questions[_index];
+    var number = question.Number;
+    var selected = Selected(number);
+
+    <section aria-labelledby="section-heading" data-testid="sitting">
+        <fieldset @key="number" class="m-0 min-w-0 border-0 p-0" disabled="@_submitting" data-testid="question">
+            <legend class="mb-3 whitespace-pre-line break-words p-0 font-semibold" data-testid="stem">@question.Stem</legend>
+            <div class="flex flex-col gap-2">
+                @for (var i = 0; i < question.Options.Count; i++)
+                {
+                    var option = i;
+                    <label class="flex cursor-pointer items-start gap-2 rounded border border-solid p-2" data-testid="option">
+                        <input type="radio" name="@($"question-{number}")" value="@option" checked="@(selected == option)"
+                               class="mt-1 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+                               @onchange="() => SelectAsync(number, option)" />
+                        <span class="min-w-0 break-words">@question.Options[option]</span>
+                    </label>
+                }
+            </div>
+        </fieldset>
+
+        @if (_saveError is not null)
+        {
+            <div role="alert" class="mt-3" data-testid="save-error">
+                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@_saveError</FluentMessageBar>
+            </div>
+        }
+
+        <nav aria-label="Questions" class="mt-4 flex flex-wrap gap-2">
+            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="Previous" Disabled="@(_index == 0)"
+                          data-testid="previous">Previous</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="Next" Disabled="@(_index == _view.Questions.Count - 1)"
+                          data-testid="next">Next</FluentButton>
+        </nav>
+
+        <div class="mt-6">
+            @if (_confirming)
+            {
+                <div class="rounded border border-solid p-3" data-testid="confirm">
+                    <p id="confirm-text" tabindex="-1" @ref="_confirmText" class="mb-3" data-testid="confirm-text">@ExamMessages.UnansweredConfirm(_confirmCount)</p>
+                    <div class="flex flex-wrap gap-2">
+                        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SubmitAsync" Disabled="_submitting" Loading="_submitting"
+                                      aria-describedby="confirm-text" data-testid="confirm-submit">Submit anyway</FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="CancelConfirm" Disabled="_submitting"
+                                      data-testid="cancel-submit">Keep answering</FluentButton>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <FluentButton @ref="_submitButton" Appearance="ButtonAppearance.Primary" OnClick="RequestSubmitAsync"
+                              Disabled="@(_submitting || _preparing)" Loading="@(_submitting || _preparing)" data-testid="submit">Submit</FluentButton>
+            }
+
+            @if (_submitError is not null)
+            {
+                <div role="alert" class="mt-3" data-testid="submit-error">
+                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_submitError</FluentMessageBar>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@* Always rendered so screen readers pick up later changes: the question number, then the score. *@
+<p role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-testid="announcer">@_announcement</p>
