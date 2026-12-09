@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using ProMoq.Tests.Shared;
 using ProMoq.Web.Ai;
@@ -145,6 +146,65 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
 
         summary.FailureReason.Should().Be(DocumentMessages.EmbeddingFailed);
         embedder.Calls.Should().Be(2);
+    }
+
+    [Fact]
+    [Trait("Story", "S2.1.1")]
+    public async Task While_processing_the_library_shows_progress_then_ready()
+    {
+        var embedder = new GatedEmbedder();
+        using var host = factory.WithHost(embedder);
+
+        var id = await host.Services.UploadAcceptedAsync("progress.pdf", DocumentTestSupport.ProsePdf(4, seed: 405));
+        await embedder.SecondCallStarted.WaitAsync(TimeSpan.FromSeconds(30));
+        var during = await host.Services.SummaryAsync(id);
+        embedder.Release();
+        var after = await host.Services.WaitUntilDoneAsync(id);
+
+        during.Should().Match<DocumentSummary>(s =>
+            s.Status == DocumentStatus.Processing && s.PageCount == 4 && s.PagesProcessed == PostgresAppFactory.PagesPerBatch);
+        after.Should().Match<DocumentSummary>(s => s.Status == DocumentStatus.Ready && s.PagesProcessed == 4);
+    }
+
+    [Fact]
+    [Trait("Story", "S2.1.1")]
+    public async Task Overlapping_calls_on_one_library_instance_are_safe()
+    {
+        // A Blazor circuit keeps one scoped instance and polls the list while an upload runs.
+        await using var scope = Services.CreateAsyncScope();
+        var library = scope.ServiceProvider.GetRequiredService<IDocumentLibrary>();
+
+        var upload = library.UploadAsync("overlap.pdf", new AsyncOnlyStream(DocumentTestSupport.ProsePdf(2, seed: 406)), CancellationToken.None);
+        var lists = Enumerable.Range(0, 8).Select(_ => library.ListAsync(CancellationToken.None));
+        var sources = Enumerable.Range(0, 8).Select(i => library.GetSourceAsync(i + 1, CancellationToken.None));
+        await Task.WhenAll(lists.Cast<Task>().Concat(sources).Append(upload));
+
+        (await Services.WaitUntilDoneAsync((await upload).DocumentId!.Value)).Status.Should().Be(DocumentStatus.Ready);
+    }
+
+    /// <summary>The Fake embedder, holding its second call until released.</summary>
+    private sealed class GatedEmbedder : IEmbeddingProvider
+    {
+        private readonly FakeEmbeddingProvider _fake = new(Options.Create(new EmbeddingOptions()));
+        private readonly TaskCompletionSource _secondCallStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly SemaphoreSlim _gate = new(0);
+        private int _calls;
+
+        public Task SecondCallStarted => _secondCallStarted.Task;
+
+        public void Release() => _gate.Release();
+
+        public async Task<IReadOnlyList<float[]>> EmbedAsync(
+            IReadOnlyList<string> texts, EmbeddingInputType inputType, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _calls) == 2)
+            {
+                _secondCallStarted.SetResult();
+                await _gate.WaitAsync(cancellationToken);
+            }
+
+            return await _fake.EmbedAsync(texts, inputType, cancellationToken);
+        }
     }
 
     private sealed class WrongSizeEmbedder : IEmbeddingProvider
