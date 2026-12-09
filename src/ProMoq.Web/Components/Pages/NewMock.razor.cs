@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using ProMoq.Web.Data;
 using ProMoq.Web.Mocks;
 
@@ -27,7 +28,9 @@ public sealed partial class NewMock : IDisposable
     // Setup state.
     private int? _possible;
     private string? _loadError;
-    private int _count = DefaultCount;
+    // Nullable so a cleared field reads as "no number" rather than silently keeping the last one.
+    private int? _count = DefaultCount;
+    private bool _countInvalid;
     private string? _startError;
     private bool _starting;
 
@@ -38,6 +41,8 @@ public sealed partial class NewMock : IDisposable
     private string? _announcement;
     private bool _announceWithSuffix;
 
+    private ElementReference _heading;
+    private bool _focusHeading;
     private bool _rendered;
     private Task? _polling;
     private CancellationTokenSource? _pollStop;
@@ -67,6 +72,15 @@ public sealed partial class NewMock : IDisposable
 
     private bool InProgressView => _mockParameter is not null;
 
+    private string HeadingText => _progress switch
+    {
+        _ when !InProgressView => "Set up your mock",
+        _ when _notFound => "Mock not found",
+        null or { Status: MockStatus.Generating } => "Generating your mock",
+        { CanStart: true } => "Your mock is ready",
+        _ => "Couldn't generate your mock",
+    };
+
     private bool Generating => _progress?.Status == MockStatus.Generating;
 
     protected override async Task OnParametersSetAsync()
@@ -77,6 +91,7 @@ public sealed partial class NewMock : IDisposable
             return;
         }
 
+        _focusHeading = _initialized;
         _initialized = true;
         _mockParameter = MockQuery;
         StopPolling();
@@ -101,13 +116,26 @@ public sealed partial class NewMock : IDisposable
         EnsurePolling();
     }
 
-    protected override void OnAfterRender(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
             // Not during prerender: polling only starts once the page is interactive.
             _rendered = true;
             EnsurePolling();
+        }
+        else if (_focusHeading)
+        {
+            // The view swapped (setup to progress, or back): move focus to its heading so it isn't lost to <body>.
+            _focusHeading = false;
+            try
+            {
+                await _heading.FocusAsync();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+                // Focus is a convenience; the page works without it.
+            }
         }
     }
 
@@ -145,20 +173,23 @@ public sealed partial class NewMock : IDisposable
         }
 
         _startError = null;
-        if (_count < IMockGenerator.MinQuestions || _count > MaxCount)
+        _countInvalid = _count is not { } count || count < IMockGenerator.MinQuestions || count > MaxCount;
+        if (_countInvalid)
         {
             _startError = $"Choose between {IMockGenerator.MinQuestions} and {MaxCount} questions.";
             return;
         }
 
+        var requested = _count!.Value;
         _starting = true;
         try
         {
-            var result = await Generator.StartAsync(_count, _disposed.Token);
+            var result = await Generator.StartAsync(requested, _disposed.Token);
             if (result.MockId is not { } id)
             {
+                // The refusal says how many are possible now; re-bound the input (or show "not enough") to match.
                 _possible = result.Possible;
-                _count = Math.Clamp(_count, IMockGenerator.MinQuestions, Math.Max(IMockGenerator.MinQuestions, MaxCount));
+                _count = Math.Min(requested, MaxCount);
                 _startError = string.IsNullOrWhiteSpace(result.Error)
                     ? $"Only {result.Possible} questions are possible right now."
                     : result.Error;
@@ -169,7 +200,8 @@ public sealed partial class NewMock : IDisposable
             _mockParameter = id.ToString();
             _mockId = id;
             ResetProgress();
-            _progress = new MockProgress(id, MockStatus.Generating, _count, 0, 0, 0, null);
+            _progress = new MockProgress(id, MockStatus.Generating, requested, 0, 0, 0, null);
+            _focusHeading = true;
             Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("mock", _mockParameter), replace: true);
             await RefreshProgressAsync(id);
             EnsurePolling();
@@ -244,7 +276,9 @@ public sealed partial class NewMock : IDisposable
 
     private void EnsurePolling()
     {
-        if (_rendered && _polling is null && !_disposed.IsCancellationRequested && _mockId is { } id && Generating)
+        // Also polls when the first check failed (no counts yet), so a resumed page recovers on its own.
+        var unsettled = Generating || (_progress is null && _progressError is not null && !_notFound);
+        if (_rendered && _polling is null && !_disposed.IsCancellationRequested && _mockId is { } id && unsettled)
         {
             _pollStop = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
             _polling = PollAsync(id, _pollStop);

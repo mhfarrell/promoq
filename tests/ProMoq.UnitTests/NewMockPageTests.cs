@@ -105,6 +105,35 @@ public sealed class NewMockPageTests : BunitContext
     }
 
     [Fact]
+    public void S312_RefusalBelowMinimum()
+    {
+        Possible(12);
+        _generator.Setup(g => g.StartAsync(10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MockStartResult(null, 0, "No questions are possible right now."));
+        var cut = Render<NewMock>();
+
+        Generate(cut);
+
+        cut.Find("[data-testid=start-error]").TextContent.Should().Contain("No questions are possible right now.");
+        cut.Find("[data-testid=generate]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=library-link]").GetAttribute("href").Should().Be("library");
+    }
+
+    [Fact]
+    public void ClearedCountNotStarted()
+    {
+        Possible(12);
+        var cut = Render<NewMock>();
+
+        cut.Find("[data-testid=count]").Change("");
+        Generate(cut);
+
+        cut.Find("[data-testid=start-error]").TextContent.Should().Contain("Choose between 5 and 12 questions");
+        cut.Find("[data-testid=count]").GetAttribute("aria-invalid").Should().Be("true");
+        _generator.Verify(g => g.StartAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public void StartExceptionIsGeneric()
     {
         Possible(12);
@@ -158,6 +187,21 @@ public sealed class NewMockPageTests : BunitContext
         cut.FindAll("[data-testid=passed-text]").Should().BeEmpty();
         cut.Find("[data-testid=announcer]").TextContent.Trim().Should().Be("Your mock is ready.");
         _generator.Verify(g => g.CountPossibleAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void ResumeRecoversFromError()
+    {
+        _generator.SetupSequence(g => g.GetProgressAsync(_id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel))
+            .ReturnsAsync(Gen(6, 0));
+
+        var cut = RenderAt(_id.ToString(), Fast);
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=progress-text]").TextContent.Should().Be("6 / 10 ready"),
+            TimeSpan.FromSeconds(5));
+        cut.FindAll("[data-testid=progress-error]").Should().BeEmpty();
+        cut.Markup.Should().NotContain(Sentinel);
     }
 
     [Fact]
@@ -217,6 +261,8 @@ public sealed class NewMockPageTests : BunitContext
         Services.GetRequiredService<NavigationManager>().Uri.Should().NotContain("mock=");
         cut.WaitForAssertion(() => cut.Find("[data-testid=count]").GetAttribute("max").Should().Be("12"));
         cut.FindAll("[data-testid=progress]").Should().BeEmpty();
+        cut.Find("[data-testid=section-heading]").TextContent.Should().Be("Set up your mock");
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<ElementReference>();
     }
 
     [Fact]
