@@ -1,14 +1,15 @@
 @* Main navigation as plain anchors: each link is its own tab stop, even before the circuit starts.
    (FluentNav 5.1.0 uses a roving tabindex: every item is rendered tabindex="-1" and its script then
-   leaves one tabbable, so tabbing can't reach every link.) Colours, underline, hover and the active state are
-   in NavMenu.razor.css, unlayered, so they beat Fluent's unlayered `a` rule; Tailwind utilities sit in a
-   layer and would lose to it. *@
+   leaves one tabbable, so tabbing can't reach every link.) Three short links wrap onto a second row at
+   phone width instead of collapsing behind a menu button. Colours, underline, hover and the active
+   state are in NavMenu.razor.css, unlayered, so they beat Fluent's unlayered `a` rule; Tailwind
+   utilities sit in a layer and would lose to it. The focus ring is the global `a:focus-visible` rule. *@
 <nav aria-label="Main">
-    <ul class="m-0 flex list-none flex-wrap gap-1 p-2 md:flex-col">
+    <ul class="m-0 flex list-none flex-wrap gap-1 p-0">
         @foreach (var item in Items)
         {
             <li>
-                <NavLink href="@item.Href" class="@LinkClass">@item.Text</NavLink>
+                <NavLink href="@item.Href" class="nav-link block rounded px-3 py-2">@item.Text</NavLink>
             </li>
         }
     </ul>
@@ -17,9 +18,4 @@
 @code {
     private static readonly (string Text, string Href)[] Items =
         [("Library", "library"), ("New mock", "mocks/new"), ("Results", "results")];
-
-    private const string LinkClass =
-        "nav-link block rounded px-3 py-2 " +
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid " +
-        "focus-visible:outline-[var(--colorStrokeFocus2,CanvasText)]";
 }

@@ -1,0 +1,16 @@
+/* Unlayered so these beat Fluent's unlayered heading sizes (Tailwind text-* utilities would lose). */
+h2.home-heading {
+    font-size: var(--fontSizeBase500);
+    line-height: var(--lineHeightBase500);
+    font-weight: var(--fontWeightSemibold);
+}
+
+h3.home-card-title {
+    font-size: var(--fontSizeBase400);
+    line-height: var(--lineHeightBase400);
+    font-weight: var(--fontWeightSemibold);
+}
+
+p.home-card-blurb {
+    color: var(--colorNeutralForeground2);
+}

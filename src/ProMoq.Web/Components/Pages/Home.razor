@@ -2,6 +2,47 @@
 
 <PageTitle>ProMoq</PageTitle>
 
-<h1 class="mb-4">ProMoq</h1>
+<PageHeader Title="ProMoq" Description="Mock exams built from your own study material." />
 
-<p>Mock exams generated from your own study material.</p>
+<p class="mb-8 max-w-prose" data-testid="intro">
+    Upload your own study PDFs and ProMoq writes multiple-choice questions from them. Every question
+    cites the passages it came from and goes through a checking step before you see it. Sit the mock,
+    then review each answer against its sources.
+</p>
+
+<section aria-labelledby="next-steps-heading" class="mb-8">
+    <h2 id="next-steps-heading" class="home-heading mb-3">Next steps</h2>
+    <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-3" data-testid="next-steps">
+        @foreach (var step in Steps)
+        {
+            <li class="flex">
+                <FluentCard Class="flex flex-col gap-2">
+                    <h3 class="home-card-title m-0">
+                        <a href="@step.Href" data-testid="next-step-link">@step.Text</a>
+                    </h3>
+                    <p class="home-card-blurb m-0">@step.Blurb</p>
+                </FluentCard>
+            </li>
+        }
+    </ul>
+</section>
+
+<section aria-labelledby="how-heading">
+    <h2 id="how-heading" class="home-heading mb-3">How it works</h2>
+    <ol class="m-0 flex max-w-prose flex-col gap-2 pl-6">
+        <li>Upload your study PDFs to the library.</li>
+        <li>Start a new mock: ProMoq finds relevant passages, writes questions from them and checks each one.</li>
+        <li>Sit the mock and submit your answers.</li>
+        <li>Review your score, with links from each question back to the passages it came from.</li>
+    </ol>
+</section>
+
+@code {
+    // Hrefs match NavMenu's.
+    private static readonly (string Text, string Href, string Blurb)[] Steps =
+    [
+        ("Library", "library", "Upload and manage the PDFs your questions come from."),
+        ("New mock", "mocks/new", "Generate a fresh set of cited, checked questions."),
+        ("Results", "results", "See past attempts and review every answer."),
+    ];
+}
