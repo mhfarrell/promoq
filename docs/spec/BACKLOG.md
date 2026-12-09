@@ -141,6 +141,7 @@ As the system, I want to find related passages across all Ready documents, so on
 - Given two Ready documents that cover the same topic in different words, when I search from a passage in one, then the results include related passages from **the other** document, ranked by cosine similarity.
 - Given a document that isn't Ready, when I search, then none of its passages are returned.
 - Given a search, when it runs, then it's an EF Core / pgvector query with parameters, and returns at most the configured number of passages (e.g. 6).
+- Given passages embedded by a different embedding provider or model than the active one, when retrieval runs, then they're never returned. (Matt, 9 Dec 2026; review finding C1)
 
 **S3.1.2: Random spread across the material**
 As a student, I want the questions spread across all my material, not clustered on one chapter.
