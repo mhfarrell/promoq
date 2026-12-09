@@ -73,7 +73,10 @@ public class ErrorHandlingTests(PostgresAppFactory factory)
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         response.Content.Headers.ContentType?.MediaType.Should().Be("text/html");
-        (await response.Content.ReadAsStringAsync()).Should().Contain("Not Found").And.Contain("<nav aria-label=\"Main\"");
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        html.Should().Contain("<title>Page not found · ProMoq</title>")
+            .And.MatchRegex("<h1[^>]*>Page not found</h1>")
+            .And.Contain("<nav aria-label=\"Main\"");
     }
 
     [Fact]

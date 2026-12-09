@@ -1,0 +1,15 @@
+/* Unlayered on purpose: Fluent UI's default sheet has an unlayered `a { color; text-decoration }` rule,
+   which beats anything in Tailwind's utilities layer. Colours use Fluent's theme tokens. */
+nav ::deep a.nav-link {
+    color: var(--colorNeutralForeground1);
+    text-decoration: none;
+}
+
+nav ::deep a.nav-link:hover {
+    background-color: var(--colorNeutralBackground1Hover);
+}
+
+nav ::deep a.nav-link.active {
+    font-weight: 600;
+    background-color: var(--colorNeutralBackground1Selected);
+}
