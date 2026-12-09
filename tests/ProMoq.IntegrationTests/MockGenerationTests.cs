@@ -52,7 +52,7 @@ public class MockGenerationTests(PostgresAppFactory factory)
         var id = await host.Services.StartMockAsync(5);
         var progress = await host.Services.WaitForAsync(id);
 
-        progress.Should().BeEquivalentTo(new { Status = MockStatus.Failed, Requested = 5, Generated = 0, Passed = 0, Rejected = 5, FailureReason = MockMessages.NonePassed });
+        progress.Should().BeEquivalentTo(new { Status = MockStatus.Failed, Requested = 5, Generated = 0, Passed = 0, Rejected = 5, FailureReason = MockMessages.NoneGenerated });
         progress.CanStart.Should().BeFalse();
         (await QuestionsAsync(id)).Should().BeEmpty();
     }

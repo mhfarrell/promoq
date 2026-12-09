@@ -30,6 +30,11 @@ internal sealed class InMemoryMockStore(int requested) : IMockStore
     /// <summary>When set, <see cref="SavePassedAsync"/> throws it, as a database failure would.</summary>
     public Exception? SaveFailure { get; set; }
 
+    /// <summary>When set with <see cref="SaveFailure"/>, only this save attempt (1-based) throws.</summary>
+    public int? FailingSave { get; set; }
+
+    private int _saveAttempts;
+
     public IReadOnlyList<(int Number, GeneratedQuestion Question)> Saved
     {
         get
@@ -57,7 +62,8 @@ internal sealed class InMemoryMockStore(int requested) : IMockStore
 
     public Task<int> SavePassedAsync(Guid mockId, GeneratedQuestion question, CancellationToken cancellationToken)
     {
-        if (SaveFailure is not null)
+        var attempt = Interlocked.Increment(ref _saveAttempts);
+        if (SaveFailure is not null && (FailingSave is null || FailingSave == attempt))
         {
             throw SaveFailure;
         }
@@ -88,20 +94,20 @@ internal sealed class InMemoryMockStore(int requested) : IMockStore
         {
             Finished = true;
             Status = Passed > 0 ? MockStatus.Ready : MockStatus.Failed;
-            FailureReason = Passed > 0 ? null : MockMessages.NonePassed;
+            FailureReason = MockMessages.Finished(Passed, Generated);
         }
 
         return Task.FromResult(Snapshot());
     }
 
-    public Task FailAsync(Guid mockId, string reason)
+    public Task SettleAsync(Guid mockId, string reason)
     {
         lock (_lock)
         {
             if (Status == MockStatus.Generating)
             {
-                Status = MockStatus.Failed;
-                FailureReason = reason;
+                Status = Passed > 0 ? MockStatus.Ready : MockStatus.Failed;
+                FailureReason = Passed > 0 ? null : reason;
             }
         }
 

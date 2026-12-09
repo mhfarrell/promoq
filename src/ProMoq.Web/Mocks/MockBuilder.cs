@@ -25,7 +25,8 @@ namespace ProMoq.Web.Mocks;
 /// <b>Retries (S3.2.1 AC4).</b> A generation exception and output failing the code checks share one retry: at most two
 /// <see cref="IQuestionGenerator.GenerateAsync"/> calls per seed. A "no" from <see cref="IQuestionGenerator.CheckAsync"/>
 /// discards the question with no retry; an exception from it retries the check once (not the generation). One
-/// question's failure never fails the mock. Cancellation at shutdown is never counted as a failure: the mock stays
+/// question's failure never fails the mock. A store failure stops the run, and the mock is settled as startup recovery
+/// would: Ready with what passed, otherwise Failed. Cancellation at shutdown is never counted as a failure: the mock stays
 /// Generating and startup recovery settles it.
 /// </para>
 /// Never logs passage text or model output (including check reasons and generator exception messages): IDs, attempt
@@ -60,7 +61,7 @@ public sealed partial class MockBuilder(
             if (seeds.Length == 0)
             {
                 LogNoSeeds(logger, mockId);
-                await store.FailAsync(mockId, MockMessages.NoMaterial);
+                await store.SettleAsync(mockId, MockMessages.NoMaterial);
                 return;
             }
 
@@ -82,8 +83,9 @@ public sealed partial class MockBuilder(
         catch (Exception ex)
         {
             // Store and retrieval failures land here (per-question generator failures are handled per question).
+            // Questions already saved stay usable: Ready if any passed, otherwise Failed (S3.2.4 AC2).
             LogUnexpected(logger, ex, mockId);
-            await store.FailAsync(mockId, MockMessages.Unexpected);
+            await store.SettleAsync(mockId, MockMessages.Unexpected);
         }
     }
 
