@@ -76,10 +76,12 @@ public class ErrorHandlingTests(PostgresAppFactory factory)
         (await response.Content.ReadAsStringAsync()).Should().Contain("Not Found").And.Contain("<nav aria-label=\"Main\"");
     }
 
-    [Fact]
-    public async Task An_unhandled_page_exception_shows_the_friendly_Error_page()
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public async Task An_unhandled_page_exception_shows_the_friendly_Error_page(string environment)
     {
-        using var app = WithThrowingEndpoint("Production", path: "/test/throw-page");
+        using var app = WithThrowingEndpoint(environment, path: "/test/throw-page");
         using var client = app.CreateClient();
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
 

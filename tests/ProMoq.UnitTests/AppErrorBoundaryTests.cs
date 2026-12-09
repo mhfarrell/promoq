@@ -72,14 +72,14 @@ public sealed class AppErrorBoundaryTests : BunitContext
     }
 
     [Fact]
-    public void Recover_shows_the_child_content_again()
+    public void S1_1_2_AC2_Clicking_Try_again_shows_the_child_content_again()
     {
         var shouldThrow = true;
         var cut = Render<AppErrorBoundary>(p => p.AddChildContent<Thrower>(c => c.Add(t => t.ShouldThrow, () => shouldThrow)));
         cut.Markup.Should().Contain("Something went wrong");
 
         shouldThrow = false;
-        cut.InvokeAsync(cut.Instance.Recover);
+        cut.FindAll("fluent-button").Should().ContainSingle(b => b.TextContent.Trim() == "Try again").Subject.Click();
 
         cut.Markup.Should().Contain("Recovered").And.NotContain("Something went wrong");
     }
