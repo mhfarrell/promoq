@@ -1,35 +1,57 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 
 namespace ProMoq.Web.Ai;
 
 /// <summary>Voyage AI couldn't embed a request. The message carries the status, never the key or the texts.</summary>
-public sealed class EmbeddingProviderException(string message, Exception? innerException = null)
+public class EmbeddingProviderException(string message, Exception? innerException = null)
     : Exception(message, innerException);
 
 /// <summary>
+/// Voyage AI kept answering 429 for the whole rate-limit window (<see cref="EmbeddingOptions.RateLimitWaitMinutes"/>)
+/// with no request succeeding (S2.2.4). The message holds Voyage's own text, for the logs only: show users a fixed
+/// message instead. Not worth retrying: the window has already been waited out.
+/// </summary>
+public sealed class EmbeddingRateLimitedException(bool noPaymentMethod, string message)
+    : EmbeddingProviderException(message)
+{
+    /// <summary>Voyage said the account has no payment method, so it runs on reduced limits.</summary>
+    public bool NoPaymentMethod { get; } = noPaymentMethod;
+}
+
+/// <summary>
 /// <see cref="IEmbeddingProvider"/> on Voyage AI's embeddings API (D1), as a typed <see cref="HttpClient"/>.
-/// Splits the input into requests within <see cref="EmbeddingOptions.MaxTextsPerRequest"/> and
-/// <see cref="EmbeddingOptions.MaxTokensPerRequest"/>, paces them with <see cref="VoyageRequestPacer"/>, and retries
-/// 429 and 5xx answers with backoff, honouring <c>Retry-After</c> when Voyage sends it. Anything else, or running out
-/// of attempts, throws: the caller decides what a failed call means (S2.2.2 retries the batch once). The response is
-/// untrusted: it's checked for count, order and vector size before it's returned.
+/// Splits the input into requests within <see cref="EmbeddingOptions.MaxTextsPerRequest"/>, the per-request token cap
+/// and the pacer's tokens per minute, and paces every request with <see cref="VoyageRequestPacer"/>.
+/// <para>
+/// A 429 is a wait, not a failure (S2.2.4): it slows the pacer (to the limits Voyage states, when it states them),
+/// waits for <c>Retry-After</c> or a backoff, and re-forms the request within the new limits. Only when 429s go on for
+/// <see cref="EmbeddingOptions.RateLimitWaitMinutes"/> with no request succeeding does it throw
+/// <see cref="EmbeddingRateLimitedException"/>. A 5xx is retried with backoff up to <see cref="MaxAttempts"/>; anything
+/// else throws at once. The caller decides what a failed call means (S2.2.2 retries the batch once). The response is
+/// untrusted: it's checked for count, order and vector size before it's returned, and error text is parsed defensively.
+/// </para>
 /// </summary>
 public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
 {
     public const string BaseAddress = "https://api.voyageai.com/v1/";
 
-    /// <summary>Attempts per request when Voyage answers 429 or 5xx: waits of 2, 4, 8, 16 and 32 s cover a rate-limit minute.</summary>
+    /// <summary>Attempts per request when Voyage answers 5xx: waits of 2, 4, 8, 16 and 32 s. 429s don't count (S2.2.4).</summary>
     public const int MaxAttempts = 6;
 
     /// <summary>Longest single wait, whatever <c>Retry-After</c> says.</summary>
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
 
     private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(2);
+
+    // 2 s doubled 5 times passes the 60 s cap; a higher exponent would only risk overflowing TimeSpan.
+    private const int MaxBackoffDoublings = 6;
 
     // Voyage averages about 5 characters per token; dense or numeric text runs lower, so estimate high.
     private const int CharsPerTokenEstimate = 3;
@@ -39,11 +61,15 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
 
     private const int MaxErrorDetailLength = 300;
 
+    // An error body is read for its detail only: anything past this is dropped before it's parsed.
+    private const int MaxErrorBodyLength = 8_192;
+
     private readonly HttpClient _http;
     private readonly EmbeddingOptions _options;
     private readonly VoyageRequestPacer _pacer;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<VoyageEmbeddingProvider> _logger;
+    private readonly TimeSpan _rateLimitWait;
 
     public VoyageEmbeddingProvider(
         HttpClient http,
@@ -59,6 +85,8 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
         _pacer = pacer;
         _timeProvider = timeProvider;
         _logger = logger;
+        _rateLimitWait = TimeSpan.FromMinutes(
+            Math.Clamp(_options.RateLimitWaitMinutes, 1, EmbeddingOptions.MaxRateLimitWaitMinutes));
     }
 
     public async Task<IReadOnlyList<float[]>> EmbedAsync(
@@ -71,10 +99,45 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
         }
 
         var vectors = new List<float[]>(texts.Count);
-        foreach (var (batch, tokens) in Batches(texts))
+        var rateLimit = new RateLimitStreak();
+        var failedAttempts = 0;
+        var next = 0;
+        while (next < texts.Count)
         {
+            // Sized from the pacer's current limits, so after a 429 has lowered them the request re-forms smaller.
+            var (count, tokens) = NextBatch(texts, next);
             await _pacer.WaitAsync(tokens, cancellationToken);
-            vectors.AddRange(await SendAsync(batch, inputType, cancellationToken));
+
+            using var request = CreateRequest(texts, next, count, inputType);
+            using var response = await _http.SendAsync(request, cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                vectors.AddRange(await ReadVectorsAsync(response, count, cancellationToken));
+                next += count;
+                failedAttempts = 0;
+                rateLimit.Reset();
+                continue;
+            }
+
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                await WaitOutRateLimitAsync(response, rateLimit, cancellationToken);
+                continue;
+            }
+
+            failedAttempts++;
+            var status = (int)response.StatusCode;
+            if (IsTransient(response.StatusCode) && failedAttempts < MaxAttempts)
+            {
+                var delay = RetryDelay(response, failedAttempts);
+                LogRetry(_logger, status, delay.TotalSeconds, failedAttempts, MaxAttempts);
+                await Task.Delay(delay, _timeProvider, cancellationToken);
+                continue;
+            }
+
+            var detail = Excerpt(await ReadErrorBodyAsync(response, cancellationToken));
+            throw new EmbeddingProviderException(
+                $"Voyage AI answered {status} ({response.ReasonPhrase}) after {failedAttempts} attempt(s). {detail}".TrimEnd());
         }
 
         return vectors;
@@ -87,76 +150,123 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
         return (text.Length + CharsPerTokenEstimate - 1) / CharsPerTokenEstimate + TokensPerTextOverhead;
     }
 
-    private IEnumerable<(List<string> Texts, int Tokens)> Batches(IReadOnlyList<string> texts)
+    /// <summary>
+    /// A limit Voyage states in its error text, such as <c>3 RPM</c> or <c>10K TPM</c> (S2.2.4). Null when it isn't
+    /// there or can't be read. The text is untrusted: the match is bounded and the value must fit an int.
+    /// </summary>
+    public static int? StatedLimit(string detail, string unit)
+    {
+        ArgumentNullException.ThrowIfNull(detail);
+        var pattern = unit switch
+        {
+            "RPM" => RequestsPerMinutePattern(),
+            "TPM" => TokensPerMinutePattern(),
+            _ => throw new ArgumentOutOfRangeException(nameof(unit), "Use RPM or TPM."),
+        };
+
+        Match match;
+        try
+        {
+            match = pattern.Match(detail);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return null;
+        }
+
+        if (!match.Success || !decimal.TryParse(
+                match.Groups["value"].Value.Replace(",", string.Empty, StringComparison.Ordinal),
+                NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
+        {
+            return null;
+        }
+
+        value *= match.Groups["scale"].Value.ToUpperInvariant() switch
+        {
+            "K" => 1_000m,
+            "M" => 1_000_000m,
+            _ => 1m,
+        };
+        return value is >= 1 and <= int.MaxValue ? (int)value : null;
+    }
+
+    /// <summary>The next request from <paramref name="start"/>: within the text cap, the token cap and the pacer's TPM.</summary>
+    private (int Count, int Tokens) NextBatch(IReadOnlyList<string> texts, int start)
     {
         var maxTexts = Math.Clamp(_options.MaxTextsPerRequest, 1, EmbeddingOptions.VoyageMaxTextsPerRequest);
 
-        // A request can't be larger than a minute's allowance, or the pacer could never fit it.
-        var maxTokens = Math.Max(1, Math.Min(_options.MaxTokensPerRequest, _options.TokensPerMinute));
+        // A request can't be larger than a minute's allowance, or the pacer could never fit it and Voyage would refuse it.
+        var maxTokens = Math.Max(1, Math.Min(_options.MaxTokensPerRequest, _pacer.TokensPerMinute));
 
-        var batch = new List<string>();
-        var batchTokens = 0;
-        foreach (var text in texts)
+        var count = 0;
+        var tokens = 0;
+        for (var i = start; i < texts.Count; i++)
         {
-            var tokens = EstimateTokens(text);
-            if (batch.Count > 0 && (batch.Count == maxTexts || batchTokens + tokens > maxTokens))
+            var textTokens = EstimateTokens(texts[i]);
+            if (count > 0 && (count == maxTexts || tokens + textTokens > maxTokens))
             {
-                yield return (batch, batchTokens);
-                batch = [];
-                batchTokens = 0;
+                break;
             }
 
-            batch.Add(text);
-            batchTokens += tokens;
+            count++;
+            tokens += textTokens;
         }
 
-        if (batch.Count > 0)
-        {
-            yield return (batch, batchTokens);
-        }
+        return (count, tokens);
     }
 
-    private async Task<IReadOnlyList<float[]>> SendAsync(
-        List<string> texts, EmbeddingInputType inputType, CancellationToken cancellationToken)
+    private HttpRequestMessage CreateRequest(IReadOnlyList<string> texts, int start, int count, EmbeddingInputType inputType)
     {
+        var input = new List<string>(count);
+        for (var i = start; i < start + count; i++)
+        {
+            input.Add(texts[i]);
+        }
+
         var body = new VoyageRequest(
-            texts,
+            input,
             _options.Model,
             inputType == EmbeddingInputType.Query ? "query" : "document",
             _options.Dimensions);
+        var request = new HttpRequestMessage(HttpMethod.Post, "embeddings") { Content = JsonContent.Create(body) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
+        return request;
+    }
 
-        for (var attempt = 1; ; attempt++)
+    /// <summary>
+    /// S2.2.4: slows the pacer (to the limits Voyage states, when it does), then waits for <c>Retry-After</c> or the
+    /// backoff, never past the end of the window. Throws <see cref="EmbeddingRateLimitedException"/> once 429s have gone
+    /// on for the whole window with no request succeeding. Voyage's text goes to the logs and the exception only.
+    /// </summary>
+    private async Task WaitOutRateLimitAsync(
+        HttpResponseMessage response, RateLimitStreak streak, CancellationToken cancellationToken)
+    {
+        var detail = RateLimitDetail(await ReadErrorBodyAsync(response, cancellationToken));
+        var elapsed = streak.Record(_timeProvider.GetUtcNow(), detail);
+        var (requestsPerMinute, tokensPerMinute) = _pacer.SlowDown(StatedLimit(detail, "RPM"), StatedLimit(detail, "TPM"));
+
+        if (elapsed >= _rateLimitWait)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "embeddings")
-            {
-                Content = JsonContent.Create(body),
-            };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
-
-            using var response = await _http.SendAsync(request, cancellationToken);
-            if (response.IsSuccessStatusCode)
-            {
-                return await ReadVectorsAsync(response, texts.Count, cancellationToken);
-            }
-
-            var status = (int)response.StatusCode;
-            if (IsTransient(response.StatusCode) && attempt < MaxAttempts)
-            {
-                var delay = RetryDelay(response, attempt);
-                LogRetry(_logger, status, delay.TotalSeconds, attempt, MaxAttempts);
-                await Task.Delay(delay, _timeProvider, cancellationToken);
-                continue;
-            }
-
-            var detail = await ErrorDetailAsync(response, cancellationToken);
-            throw new EmbeddingProviderException(
-                $"Voyage AI answered {status} ({response.ReasonPhrase}) after {attempt} attempt(s). {detail}".TrimEnd());
+            throw new EmbeddingRateLimitedException(
+                streak.NoPaymentMethod,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"Voyage AI answered 429 {streak.Count} time(s) over {elapsed.TotalMinutes:0.#} min with no request succeeding. {Excerpt(detail)}")
+                    .TrimEnd());
         }
+
+        var remaining = _rateLimitWait - elapsed;
+        var delay = RetryDelay(response, streak.Count);
+        if (delay > remaining)
+        {
+            delay = remaining;
+        }
+
+        LogRateLimited(_logger, delay.TotalSeconds, remaining.TotalSeconds, requestsPerMinute, tokensPerMinute, Excerpt(detail));
+        await Task.Delay(delay, _timeProvider, cancellationToken);
     }
 
     private static bool IsTransient(HttpStatusCode status) =>
-        status is HttpStatusCode.TooManyRequests
-            or HttpStatusCode.InternalServerError
+        status is HttpStatusCode.InternalServerError
             or HttpStatusCode.BadGateway
             or HttpStatusCode.ServiceUnavailable
             or HttpStatusCode.GatewayTimeout;
@@ -168,7 +278,7 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
         TimeSpan? requested = retryAfter?.Delta
             ?? (retryAfter?.Date is { } date ? date - _timeProvider.GetUtcNow() : null);
 
-        var delay = requested ?? FirstRetryDelay * Math.Pow(2, attempt - 1);
+        var delay = requested ?? FirstRetryDelay * Math.Pow(2, Math.Clamp(attempt - 1, 0, MaxBackoffDoublings));
         if (delay < TimeSpan.Zero)
         {
             delay = TimeSpan.Zero;
@@ -223,8 +333,8 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
         return vectors;
     }
 
-    /// <summary>A short excerpt of Voyage's error body, with the key removed should it ever be echoed.</summary>
-    private async Task<string> ErrorDetailAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    /// <summary>Voyage's error body, with the key removed should it ever be echoed, cut to a bounded length.</summary>
+    private async Task<string> ReadErrorBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         string body;
         try
@@ -236,18 +346,85 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
             return string.Empty;
         }
 
-        if (!string.IsNullOrEmpty(_options.ApiKey))
+        body = Redact(body);
+        return body.Length > MaxErrorBodyLength ? body[..MaxErrorBodyLength] : body;
+    }
+
+    /// <summary>The <c>detail</c> string of a JSON error body (Voyage's format), otherwise the body as it is.</summary>
+    private string RateLimitDetail(string body)
+    {
+        try
         {
-            body = body.Replace(_options.ApiKey, "[redacted]", StringComparison.Ordinal);
+            using var json = JsonDocument.Parse(body);
+            if (json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("detail", out var detail)
+                && detail.ValueKind == JsonValueKind.String)
+            {
+                // Redacted again: JSON escapes could have hidden the key from the check on the raw body.
+                return Redact(detail.GetString() ?? string.Empty);
+            }
+        }
+        catch (JsonException)
+        {
+            // Not JSON: use the text as it is.
         }
 
-        body = body.ReplaceLineEndings(" ").Trim();
-        return body.Length > MaxErrorDetailLength ? body[..MaxErrorDetailLength] + "..." : body;
+        return body;
     }
+
+    private string Redact(string text) =>
+        string.IsNullOrEmpty(_options.ApiKey) ? text : text.Replace(_options.ApiKey, "[redacted]", StringComparison.Ordinal);
+
+    /// <summary>One line of error text, short enough for a log entry or an exception message.</summary>
+    private static string Excerpt(string text)
+    {
+        text = text.ReplaceLineEndings(" ").Trim();
+        return text.Length > MaxErrorDetailLength ? text[..MaxErrorDetailLength] + "..." : text;
+    }
+
+    [GeneratedRegex(@"(?<value>\d[\d,]{0,15}(?:\.\d{1,3})?)\s?(?<scale>[KM])?\s?RPM\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex RequestsPerMinutePattern();
+
+    [GeneratedRegex(@"(?<value>\d[\d,]{0,15}(?:\.\d{1,3})?)\s?(?<scale>[KM])?\s?TPM\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex TokensPerMinutePattern();
 
     [LoggerMessage(EventId = 1100, Level = LogLevel.Warning,
         Message = "Voyage AI answered {Status}; retrying in {DelaySeconds} s (attempt {Attempt} of {MaxAttempts})")]
     private static partial void LogRetry(ILogger logger, int status, double delaySeconds, int attempt, int maxAttempts);
+
+    [LoggerMessage(EventId = 1101, Level = LogLevel.Warning,
+        Message = "Voyage AI answered 429 (rate limited); retrying in {DelaySeconds} s, giving up if 429s go on for {RemainingSeconds} s more. " +
+            "Pacing is now {RequestsPerMinute} requests and {TokensPerMinute} estimated tokens a minute. Voyage said: {Detail}")]
+    private static partial void LogRateLimited(
+        ILogger logger, double delaySeconds, double remainingSeconds, int requestsPerMinute, int tokensPerMinute, string detail);
+
+    /// <summary>The 429s since the last successful request: when they started, how many, and what Voyage said.</summary>
+    private sealed class RateLimitStreak
+    {
+        private DateTimeOffset? _since;
+
+        public int Count { get; private set; }
+
+        public bool NoPaymentMethod { get; private set; }
+
+        /// <summary>Counts a 429 and returns how long the streak has lasted.</summary>
+        public TimeSpan Record(DateTimeOffset now, string detail)
+        {
+            _since ??= now;
+            Count++;
+            NoPaymentMethod |= detail.Contains("payment method", StringComparison.OrdinalIgnoreCase);
+            return now - _since.Value;
+        }
+
+        public void Reset()
+        {
+            _since = null;
+            Count = 0;
+            NoPaymentMethod = false;
+        }
+    }
 
     private sealed record VoyageRequest(
         [property: JsonPropertyName("input")] IReadOnlyList<string> Input,

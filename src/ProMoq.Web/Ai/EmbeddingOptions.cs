@@ -52,4 +52,13 @@ public class EmbeddingOptions
 
     /// <summary>How long one HTTP request may take.</summary>
     public int RequestTimeoutSeconds { get; set; } = 120;
+
+    /// <summary>Longest <see cref="RateLimitWaitMinutes"/> allowed: a day.</summary>
+    public const int MaxRateLimitWaitMinutes = 1_440;
+
+    /// <summary>
+    /// Minutes Voyage may keep answering 429 with no request succeeding before the call gives up (S2.2.4,
+    /// <c>VOYAGE_RATE_LIMIT_WAIT</c>). The clock starts at the first 429 after a success and resets on the next success.
+    /// </summary>
+    public int RateLimitWaitMinutes { get; set; } = 10;
 }
