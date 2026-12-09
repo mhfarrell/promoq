@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.FluentUI.AspNetCore.Components;
+using ProMoq.Web.Components.Layout;
 using ProMoq.Web.Components.Shared;
 
 namespace ProMoq.UnitTests;
@@ -29,6 +30,8 @@ public sealed class AppErrorBoundaryTests : BunitContext
 
         var markup = cut.Markup;
         markup.Should().Contain("Something went wrong")
+            .And.Contain("be shown. Try again, or pick another page")
+            .And.Contain("Try again</fluent-button>")
             .And.Contain("role=\"alert\"")
             .And.NotContain(Sentinel)
             .And.NotContain(nameof(InvalidOperationException))
@@ -43,6 +46,20 @@ public sealed class AppErrorBoundaryTests : BunitContext
         _logs.Entries.Should().ContainSingle(e => e.Category == typeof(AppErrorBoundary).FullName)
             .Which.Should().Match<LogEntry>(e => e.Level == LogLevel.Error
                 && e.Exception is InvalidOperationException && e.Exception.Message == Sentinel);
+    }
+
+    [Fact]
+    public void S1_1_2_AC2_The_layout_wraps_every_page_in_the_boundary_and_keeps_the_navigation()
+    {
+        var cut = Render<MainLayout>(p => p.Add(l => l.Body, builder =>
+        {
+            builder.OpenComponent<Thrower>(0);
+            builder.CloseComponent();
+        }));
+
+        cut.Markup.Should().Contain("Something went wrong")
+            .And.Contain("<nav aria-label=\"Main\"")
+            .And.NotContain(Sentinel);
     }
 
     [Fact]
