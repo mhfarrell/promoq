@@ -174,6 +174,23 @@ public sealed class LibraryPageTests : BunitContext
     }
 
     [Fact]
+    public async Task SummaryKeptWhenListFails()
+    {
+        _library.SetupSequence(l => l.ListAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([])
+            .ThrowsAsync(new InvalidOperationException(Sentinel));
+        _library.Setup(l => l.UploadAsync("notes.txt", It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UploadResult.Rejected("PDF files only"));
+        var cut = Render<Library>();
+
+        await Choose(cut, File("notes.txt"));
+
+        cut.Find("[data-testid=load-error]").TextContent.Should().Contain("Couldn't load your documents");
+        cut.Find("[data-testid=announcer]").TextContent.Should()
+            .Contain("Upload finished: 0 of 1 files accepted.").And.Contain("notes.txt: PDF files only.");
+    }
+
+    [Fact]
     public async Task S212_OversizeNotStreamed()
     {
         var big = File("big.pdf", size: UploadLimits.MaxBytes + 1);
