@@ -4,6 +4,7 @@ using ProMoq.Web.Components;
 using ProMoq.Web.Data;
 using ProMoq.Web.Documents;
 using ProMoq.Web.Infrastructure;
+using ProMoq.Web.Mocks;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,14 +16,16 @@ builder.Services.AddAppErrorHandling();
 builder.Services.AddAiProviders(builder.Configuration);
 builder.Services.AddAppDatabase();
 builder.Services.AddDocumentLibrary(builder.Configuration);
+builder.Services.AddMockGeneration(builder.Configuration);
 builder.Services.AddAppHealthChecks();
 
 var app = builder.Build();
 
-// Startup order: validate config, migrate, recover documents interrupted by the last stop, then serve.
+// Startup order: validate config, migrate, recover documents and mocks interrupted by the last stop, then serve.
 app.ValidateAiConfiguration();
 await app.MigrateDatabaseAsync(app.Lifetime.ApplicationStopping);
 await app.RecoverInterruptedDocumentsAsync(app.Lifetime.ApplicationStopping);
+await app.RecoverInterruptedMocksAsync(app.Lifetime.ApplicationStopping);
 
 app.UseAppErrorHandling();
 app.UseAntiforgery();

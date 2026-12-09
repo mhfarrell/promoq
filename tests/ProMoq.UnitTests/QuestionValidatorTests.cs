@@ -1,0 +1,114 @@
+using FluentAssertions;
+using ProMoq.Web.Ai;
+using ProMoq.Web.Mocks;
+
+namespace ProMoq.UnitTests;
+
+public class QuestionValidatorTests
+{
+    private static readonly HashSet<long> Retrieved = [11, 22, 33];
+
+    private static GeneratedQuestion Valid(
+        string stem = "Which bone is the longest?",
+        IReadOnlyList<string>? options = null,
+        int correct = 0,
+        string explanation = "The femur is the longest bone.",
+        IReadOnlyList<long>? cited = null) =>
+        new(stem, options ?? ["Femur", "Tibia", "Humerus", "Radius"], correct, explanation, cited ?? [11, 22]);
+
+    [Fact]
+    public void S3_2_3_AC1_A_valid_question_passes_trimmed()
+    {
+        var result = QuestionValidator.Validate(
+            Valid(stem: "  Stem?  ", options: [" A ", "B", "C", "D"], explanation: " Why. "), Retrieved);
+
+        result.IsValid.Should().BeTrue();
+        result.Defect.Should().Be(QuestionDefect.None);
+        result.Question!.Stem.Should().Be("Stem?");
+        result.Question.Options.Should().Equal("A", "B", "C", "D");
+        result.Question.Explanation.Should().Be("Why.");
+        result.Question.CorrectOptionIndex.Should().Be(0);
+        result.Question.CitedPassageIds.Should().Equal(11, 22);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void S3_2_3_AC1_Not_four_options_fails(int count)
+    {
+        var options = Enumerable.Range(1, count).Select(i => $"Option {i}").ToArray();
+
+        QuestionValidator.Validate(Valid(options: options), Retrieved).Defect
+            .Should().Be(QuestionDefect.WrongOptionCount);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public void S3_2_3_AC1_An_empty_option_fails(string? empty)
+    {
+        QuestionValidator.Validate(Valid(options: ["A", "B", empty!, "D"]), Retrieved).Defect
+            .Should().Be(QuestionDefect.EmptyOption);
+    }
+
+    [Theory]
+    [InlineData("Femur", "Femur")]
+    [InlineData("Femur", " femur ")]
+    public void S3_2_3_AC1_Duplicate_options_fail(string first, string second)
+    {
+        QuestionValidator.Validate(Valid(options: [first, "Tibia", second, "Radius"]), Retrieved).Defect
+            .Should().Be(QuestionDefect.DuplicateOptions);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(4)]
+    public void S3_2_3_AC1_A_correct_index_out_of_range_fails(int correct)
+    {
+        QuestionValidator.Validate(Valid(correct: correct), Retrieved).Defect
+            .Should().Be(QuestionDefect.CorrectIndexOutOfRange);
+    }
+
+    [Theory]
+    [InlineData(" ", "Why.", QuestionDefect.EmptyStem)]
+    [InlineData("Stem?", "", QuestionDefect.EmptyExplanation)]
+    public void S3_2_1_AC1_An_empty_stem_or_explanation_fails(string stem, string explanation, QuestionDefect defect)
+    {
+        QuestionValidator.Validate(Valid(stem: stem, explanation: explanation), Retrieved).Defect.Should().Be(defect);
+    }
+
+    [Fact]
+    public void S3_2_1_AC1_Missing_output_fails()
+    {
+        QuestionValidator.Validate(null, Retrieved).Defect.Should().Be(QuestionDefect.Missing);
+    }
+
+    [Fact]
+    public void S3_2_1_AC1_No_cited_passage_fails()
+    {
+        QuestionValidator.Validate(Valid(cited: []), Retrieved).Defect.Should().Be(QuestionDefect.NoCitations);
+    }
+
+    [Fact]
+    public void S3_2_1_AC3_An_invented_citation_fails()
+    {
+        QuestionValidator.Validate(Valid(cited: [11, 99]), Retrieved).Defect
+            .Should().Be(QuestionDefect.UnknownCitation);
+    }
+
+    [Fact]
+    public void S3_2_1_AC2_Cited_ids_are_deduplicated_in_order()
+    {
+        QuestionValidator.Validate(Valid(cited: [22, 11, 22, 11]), Retrieved).Question!.CitedPassageIds
+            .Should().Equal(22, 11);
+    }
+
+    [Fact]
+    public void S3_2_3_AC1_Runaway_text_fails()
+    {
+        var longStem = new string('x', QuestionValidator.MaxStemLength + 1);
+
+        QuestionValidator.Validate(Valid(stem: longStem), Retrieved).Defect.Should().Be(QuestionDefect.TooLong);
+    }
+}
