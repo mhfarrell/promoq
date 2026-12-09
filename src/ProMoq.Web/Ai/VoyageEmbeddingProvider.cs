@@ -32,7 +32,8 @@ public sealed class EmbeddingRateLimitedException(bool noPaymentMethod, string m
 /// <para>
 /// A 429 is a wait, not a failure (S2.2.4): it slows the pacer (to the limits Voyage states, when it states them),
 /// waits for <c>Retry-After</c> or a backoff, and re-forms the request within the new limits. Only when 429s go on for
-/// <see cref="EmbeddingOptions.RateLimitWaitMinutes"/> with no request succeeding does it throw
+/// <see cref="EmbeddingOptions.RateLimitWaitMinutes"/> (documents) or <see cref="QueryRateLimitWait"/> (queries) with no
+/// request succeeding does it throw
 /// <see cref="EmbeddingRateLimitedException"/>. A 5xx is retried with backoff up to <see cref="MaxAttempts"/>; anything
 /// else throws at once. The caller decides what a failed call means (S2.2.2 retries the batch once). The response is
 /// untrusted: it's checked for count, order and vector size before it's returned, and error text is parsed defensively.
@@ -47,6 +48,12 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
 
     /// <summary>Longest single wait, whatever <c>Retry-After</c> says.</summary>
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long query embeddings wait out 429s before giving up: someone is waiting on them, so they get a short budget.
+    /// Document embedding waits <see cref="EmbeddingOptions.RateLimitWaitMinutes"/>.
+    /// </summary>
+    public static readonly TimeSpan QueryRateLimitWait = TimeSpan.FromSeconds(60);
 
     private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(2);
 
@@ -99,7 +106,7 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
         }
 
         var vectors = new List<float[]>(texts.Count);
-        var rateLimit = new RateLimitStreak();
+        var rateLimit = new RateLimitStreak(inputType == EmbeddingInputType.Query ? QueryRateLimitWait : _rateLimitWait);
         var failedAttempts = 0;
         var next = 0;
         while (next < texts.Count)
@@ -245,7 +252,7 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
         var elapsed = streak.Record(_timeProvider.GetUtcNow(), detail);
         var (requestsPerMinute, tokensPerMinute) = _pacer.SlowDown(StatedLimit(detail, "RPM"), StatedLimit(detail, "TPM"));
 
-        if (elapsed >= _rateLimitWait)
+        if (elapsed >= streak.Budget)
         {
             throw new EmbeddingRateLimitedException(
                 streak.NoPaymentMethod,
@@ -254,7 +261,7 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
                     .TrimEnd());
         }
 
-        var remaining = _rateLimitWait - elapsed;
+        var remaining = streak.Budget - elapsed;
         var delay = RetryDelay(response, streak.Count);
         if (delay > remaining)
         {
@@ -400,10 +407,15 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
     private static partial void LogRateLimited(
         ILogger logger, double delaySeconds, double remainingSeconds, int requestsPerMinute, int tokensPerMinute, string detail);
 
-    /// <summary>The 429s since the last successful request: when they started, how many, and what Voyage said.</summary>
-    private sealed class RateLimitStreak
+    /// <summary>
+    /// The 429s since the last successful request: when they started, how many, and what Voyage said, against a
+    /// <paramref name="budget"/> (how long a streak may last before the call gives up).
+    /// </summary>
+    private sealed class RateLimitStreak(TimeSpan budget)
     {
         private DateTimeOffset? _since;
+
+        public TimeSpan Budget { get; } = budget;
 
         public int Count { get; private set; }
 

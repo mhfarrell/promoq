@@ -238,11 +238,26 @@ public class VoyageEmbeddingProviderTests
 
         await Create(o => o.MaxTextsPerRequest = 1).EmbedAsync(Texts(5), EmbeddingInputType.Document, CancellationToken.None);
 
-        _pacer.RequestsPerMinute.Should().Be(VoyageRequestPacer.LowestRequestsPerMinute);
         _requests.Should().HaveCount(6);
         _time.Delays.Should().Equal(
-            new[] { TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(58), TimeSpan.FromSeconds(2) },
-            "a 2 s backoff, then no more than 3 requests a minute");
+            new[] { TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(58) },
+            "a 2 s backoff, then no more than 3 requests until a minute passes with no 429");
+        _pacer.RequestsPerMinute.Should().Be(
+            2 * VoyageRequestPacer.LowestRequestsPerMinute, "one quiet minute doubles the lowered limit");
+    }
+
+    [Fact]
+    [Trait("Story", "S2.2.4 AC5")]
+    public async Task S2_2_4_AC5_Query_wait_is_short()
+    {
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests));
+        var start = _time.GetUtcNow();
+
+        var act = () => Create().EmbedAsync(["where is the femur?"], EmbeddingInputType.Query, CancellationToken.None);
+
+        (await act.Should().ThrowAsync<EmbeddingRateLimitedException>()).Which.Message.Should().Contain("429");
+        (_time.GetUtcNow() - start).Should().BeGreaterThanOrEqualTo(VoyageEmbeddingProvider.QueryRateLimitWait)
+            .And.BeLessThan(TimeSpan.FromMinutes(2), "a query doesn't wait the 10-minute document window");
     }
 
     [Theory]

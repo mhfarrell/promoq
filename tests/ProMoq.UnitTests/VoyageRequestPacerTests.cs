@@ -5,7 +5,10 @@ using ProMoq.Web.Ai;
 
 namespace ProMoq.UnitTests;
 
-/// <summary>S2.2.4 AC1: after a 429 the pacer slows down for the rest of the run, and never speeds up past the configuration.</summary>
+/// <summary>
+/// S2.2.4 AC1: after a 429 the pacer slows down, then doubles back for each quiet minute; limits Voyage states hold until
+/// restart, and nothing ever goes above the configuration.
+/// </summary>
 [Trait("Story", "S2.2.4 AC1")]
 public class VoyageRequestPacerTests
 {
@@ -71,6 +74,49 @@ public class VoyageRequestPacerTests
         await pacer.WaitAsync(10, CancellationToken.None);
 
         _time.Delays.Should().Equal(TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task Quiet_minutes_restore_limits()
+    {
+        var pacer = Create();
+        await pacer.WaitAsync(1_000, CancellationToken.None);
+        pacer.SlowDown(null, null).Should().Be((3, 10_000));
+
+        await Task.Delay(TimeSpan.FromSeconds(59), _time);
+        (pacer.RequestsPerMinute, pacer.TokensPerMinute).Should().Be((3, 10_000), "a full minute hasn't passed");
+
+        await Task.Delay(TimeSpan.FromSeconds(1), _time);
+        (pacer.RequestsPerMinute, pacer.TokensPerMinute).Should().Be((6, 20_000), "one quiet minute doubles both");
+
+        await Task.Delay(TimeSpan.FromMinutes(10), _time);
+        (pacer.RequestsPerMinute, pacer.TokensPerMinute).Should().Be((2_000, 8_000_000), "capped at the configuration");
+    }
+
+    [Fact]
+    public async Task New_429_restarts_recovery()
+    {
+        var pacer = Create();
+        pacer.SlowDown(null, null);
+        await Task.Delay(TimeSpan.FromSeconds(50), _time);
+        pacer.SlowDown(null, null);
+
+        await Task.Delay(TimeSpan.FromSeconds(50), _time);
+        pacer.RequestsPerMinute.Should().Be(3, "the last 429 was under a minute ago");
+
+        await Task.Delay(TimeSpan.FromSeconds(10), _time);
+        pacer.RequestsPerMinute.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task Stated_limits_are_sticky()
+    {
+        var pacer = Create();
+        pacer.SlowDown(3, 10_000);
+
+        await Task.Delay(TimeSpan.FromMinutes(30), _time);
+
+        (pacer.RequestsPerMinute, pacer.TokensPerMinute).Should().Be((3, 10_000), "Voyage's stated limits hold until restart");
     }
 
     private VoyageRequestPacer Create(int requestsPerMinute = 2_000, int tokensPerMinute = 8_000_000) =>

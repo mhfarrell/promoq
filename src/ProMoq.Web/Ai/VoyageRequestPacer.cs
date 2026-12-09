@@ -6,8 +6,9 @@ namespace ProMoq.Web.Ai;
 /// Keeps requests to Voyage within a requests-per-minute and a tokens-per-minute limit over a sliding minute, so the
 /// app slows down before Voyage answers 429. The limits start at <see cref="EmbeddingOptions.RequestsPerMinute"/> and
 /// <see cref="EmbeddingOptions.TokensPerMinute"/>, and <see cref="SlowDown"/> lowers them when Voyage answers 429
-/// anyway (S2.2.4). A singleton: Voyage's limits apply to the whole organisation, whichever caller embeds, so a lowered
-/// limit stays lowered until the app restarts. Limits only ever go down, never above the configured values.
+/// anyway (S2.2.4). After each full minute with no 429 they double again, up to their ceiling: the configured values,
+/// or lower limits Voyage stated, which hold until the app restarts. A singleton: Voyage's limits apply to the whole
+/// organisation, whichever caller embeds.
 /// </summary>
 public sealed class VoyageRequestPacer
 {
@@ -16,6 +17,9 @@ public sealed class VoyageRequestPacer
 
     /// <inheritdoc cref="LowestRequestsPerMinute"/>
     public const int LowestTokensPerMinute = 10_000;
+
+    /// <summary>Each full quiet period this long (no 429) doubles a lowered limit, up to its ceiling.</summary>
+    public static readonly TimeSpan RecoveryStep = TimeSpan.FromMinutes(1);
 
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
@@ -31,14 +35,22 @@ public sealed class VoyageRequestPacer
     private int _requestsPerMinute;
     private int _tokensPerMinute;
 
+    // What recovery climbs back to: the configured limits, lowered for good by limits Voyage states.
+    private int _requestsCeiling;
+    private int _tokensCeiling;
+
+    // The last 429, or the last recovery step since it.
+    private DateTimeOffset _quietSince;
+
     public VoyageRequestPacer(IOptions<EmbeddingOptions> options, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(options);
         _timeProvider = timeProvider;
 
         // Floors of 1 keep the window check sound: an empty window always admits a request.
-        _requestsPerMinute = Math.Max(1, options.Value.RequestsPerMinute);
-        _tokensPerMinute = Math.Max(1, options.Value.TokensPerMinute);
+        _requestsPerMinute = _requestsCeiling = Math.Max(1, options.Value.RequestsPerMinute);
+        _tokensPerMinute = _tokensCeiling = Math.Max(1, options.Value.TokensPerMinute);
+        _quietSince = timeProvider.GetUtcNow();
     }
 
     /// <summary>The requests per minute now allowed.</summary>
@@ -48,6 +60,7 @@ public sealed class VoyageRequestPacer
         {
             lock (_lock)
             {
+                Recover(_timeProvider.GetUtcNow());
                 return _requestsPerMinute;
             }
         }
@@ -60,6 +73,7 @@ public sealed class VoyageRequestPacer
         {
             lock (_lock)
             {
+                Recover(_timeProvider.GetUtcNow());
                 return _tokensPerMinute;
             }
         }
@@ -78,6 +92,7 @@ public sealed class VoyageRequestPacer
                 {
                     var now = _timeProvider.GetUtcNow();
                     Prune(now);
+                    Recover(now);
 
                     var requestsFit = _sent.Count < _requestsPerMinute;
 
@@ -104,25 +119,30 @@ public sealed class VoyageRequestPacer
     }
 
     /// <summary>
-    /// Voyage answered 429: lowers the limits for the rest of the app's run. Figures Voyage stated in its answer are
-    /// used as they are. Without them, each limit drops to half of what was sent in the last minute, but no lower than
-    /// Voyage's lowest published limits. Never raises a limit. Returns the limits now in force.
+    /// Voyage answered 429: lowers the limits. Figures Voyage stated in its answer are used as they are, and become the
+    /// ceiling until the app restarts. Without them, each limit drops to half of what was sent in the last minute, but
+    /// no lower than Voyage's lowest published limits, and recovers after quiet minutes. Never raises a limit. Returns
+    /// the limits now in force.
     /// </summary>
     public (int RequestsPerMinute, int TokensPerMinute) SlowDown(int? statedRequestsPerMinute, int? statedTokensPerMinute)
     {
         lock (_lock)
         {
-            Prune(_timeProvider.GetUtcNow());
+            var now = _timeProvider.GetUtcNow();
+            Prune(now);
+            Recover(now);
 
             if (statedRequestsPerMinute is > 0 || statedTokensPerMinute is > 0)
             {
                 if (statedRequestsPerMinute is int requests and > 0)
                 {
+                    _requestsCeiling = Math.Min(_requestsCeiling, requests);
                     _requestsPerMinute = Math.Min(_requestsPerMinute, requests);
                 }
 
                 if (statedTokensPerMinute is int tokens and > 0)
                 {
+                    _tokensCeiling = Math.Min(_tokensCeiling, tokens);
                     _tokensPerMinute = Math.Min(_tokensPerMinute, tokens);
                 }
             }
@@ -134,8 +154,31 @@ public sealed class VoyageRequestPacer
                 _tokensPerMinute = Math.Min(_tokensPerMinute, Math.Max(LowestTokensPerMinute, halfTokens));
             }
 
+            _quietSince = now;
             return (_requestsPerMinute, _tokensPerMinute);
         }
+    }
+
+    /// <summary>Doubles lowered limits once per full <see cref="RecoveryStep"/> since the last 429, up to their ceilings.</summary>
+    private void Recover(DateTimeOffset now)
+    {
+        if (_requestsPerMinute >= _requestsCeiling && _tokensPerMinute >= _tokensCeiling)
+        {
+            return;
+        }
+
+        var quietSteps = (now - _quietSince).Ticks / RecoveryStep.Ticks;
+        if (quietSteps < 1)
+        {
+            return;
+        }
+
+        _quietSince += TimeSpan.FromTicks(RecoveryStep.Ticks * quietSteps);
+
+        // 31 doublings take any positive int past int.MaxValue, so more are never needed.
+        var doublings = (int)Math.Min(quietSteps, 31);
+        _requestsPerMinute = (int)Math.Min(_requestsCeiling, (long)_requestsPerMinute << doublings);
+        _tokensPerMinute = (int)Math.Min(_tokensCeiling, (long)_tokensPerMinute << doublings);
     }
 
     private void Prune(DateTimeOffset now)

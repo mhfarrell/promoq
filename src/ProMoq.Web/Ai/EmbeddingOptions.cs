@@ -57,8 +57,9 @@ public class EmbeddingOptions
     public const int MaxRateLimitWaitMinutes = 1_440;
 
     /// <summary>
-    /// Minutes Voyage may keep answering 429 with no request succeeding before the call gives up (S2.2.4,
+    /// Minutes Voyage may keep answering 429 with no request succeeding before document embedding gives up (S2.2.4,
     /// <c>VOYAGE_RATE_LIMIT_WAIT</c>). The clock starts at the first 429 after a success and resets on the next success.
+    /// Query embeddings use the much shorter <see cref="VoyageEmbeddingProvider.QueryRateLimitWait"/>.
     /// </summary>
     public int RateLimitWaitMinutes { get; set; } = 10;
 }

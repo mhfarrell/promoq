@@ -129,10 +129,10 @@ As the system, I want every passage embedded and stored in pgvector, so retrieva
 
 **S2.2.4: Wait out embedding rate limits** *(added 9 Dec 2026, after a live run failed on a Voyage account with reduced limits)*
 As a student, I want a large upload to survive the embedding service's rate limits, so I don't lose a long upload to a temporary limit.
-- Given Voyage answers 429, when a batch is embedded, then processing waits (honouring `Retry-After`), slows its pacing for the rest of the document, and keeps the passages already embedded; the document stays *Processing*, and the 429 doesn't count as the one retry in S2.2.2.
-- Given 429s continue with no batch succeeding for the rate-limit window (`VOYAGE_RATE_LIMIT_WAIT`, default 10 minutes), when the window runs out, then the document is *Failed* with `DocumentMessages.RateLimited`, and no passages are left (as in S2.2.2).
+- Given Voyage answers 429, when a batch is embedded, then processing waits (honouring `Retry-After`), slows its pacing, and keeps the passages already embedded; the document stays *Processing*, and the 429 doesn't count as the one retry in S2.2.2. Limits Voyage states in the 429 (such as 3 RPM and 10K TPM) hold until the app restarts; otherwise the pacing doubles back for each full minute with no 429, up to the configured limits.- Given 429s continue with no batch succeeding for the rate-limit window (`VOYAGE_RATE_LIMIT_WAIT`, default 10 minutes), when the window runs out, then the document is *Failed* with `DocumentMessages.RateLimited`, and no passages are left (as in S2.2.2).
 - Given the 429 says the Voyage account has no payment method, when the document fails, then the reason is `DocumentMessages.NoPaymentMethod`; Voyage's own text goes only to the logs.
 - Given a 429 wait, when the app is shutting down, then the wait ends at once (cancellation is honoured).
+- Given a query is embedded (for example in mock generation), when Voyage keeps answering 429, then it gives up after about 60 seconds rather than `VOYAGE_RATE_LIMIT_WAIT`, so a mock never hangs for the document window.
 
 **S2.2.3: View a source passage**
 As a student, I want to open a passage in context, so I can read what a question was based on.
