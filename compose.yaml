@@ -15,6 +15,7 @@ services:
       Llm__Provider: ${LLM_PROVIDER:-Fake}
       Llm__ApiKey: ${LLM_API_KEY:-}
       Llm__Model: ${LLM_MODEL:-claude-opus-5-5}
+      Llm__Effort: ${LLM_EFFORT:-medium}
       Embedding__Provider: ${EMBEDDING_PROVIDER:-Fake}
       Embedding__ApiKey: ${VOYAGE_API_KEY:-}
       Embedding__Model: ${VOYAGE_MODEL:-voyage-4}

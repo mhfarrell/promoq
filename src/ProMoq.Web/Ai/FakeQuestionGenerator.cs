@@ -36,4 +36,14 @@ public sealed class FakeQuestionGenerator : IQuestionGenerator
         var cited = passages.Select(p => p.Id).Distinct().Take(MaxCitations).ToArray();
         return Task.FromResult(new GeneratedQuestion(Stem, Options, CorrectOptionIndex, Explanation, cited));
     }
+
+    /// <summary>Always passes: the Fake has no opinion. Tests that need a failing check mock the interface.</summary>
+    public Task<QuestionCheck> CheckAsync(
+        GeneratedQuestion question, IReadOnlyList<SourcePassage> citedPassages, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        ArgumentNullException.ThrowIfNull(citedPassages);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(QuestionCheck.Pass);
+    }
 }

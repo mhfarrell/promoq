@@ -57,12 +57,34 @@ public class AiProviderStartupTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    public void S1_2_1_Config_Given_Anthropic_with_a_key_when_the_app_starts_then_it_stops_as_not_available_yet()
+    public void S3_2_1_Given_Anthropic_with_a_key_when_the_app_starts_then_it_runs_with_Claude_and_never_logs_the_key()
     {
-        var failure = StartupFailure(new() { ["Llm:Provider"] = "Anthropic", ["Llm:ApiKey"] = _llmKey });
+        var logs = new CapturingLoggerProvider();
+        using var app = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Llm:Provider", "Anthropic");
+            builder.UseSetting("Llm:ApiKey", _llmKey);
+            builder.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(logs));
+        });
+
+        _ = app.Server; // Startup makes no Claude call: the client is only used when a question is generated.
+
+        app.Services.GetRequiredService<IQuestionGenerator>().Should().BeOfType<AnthropicQuestionGenerator>();
+        logs.Entries.Should().ContainSingle(e => e.StartsWith(AiServiceCollectionExtensions.LogCategory, StringComparison.Ordinal))
+            .Which.Should().Contain("generation Anthropic");
+        string.Join(Environment.NewLine, logs.Entries).Should().NotContain(_llmKey);
+    }
+
+    [Fact]
+    public void Given_Anthropic_with_an_unknown_effort_when_the_app_starts_then_it_stops_naming_LLM_EFFORT()
+    {
+        var failure = StartupFailure(new()
+        {
+            ["Llm:Provider"] = "Anthropic", ["Llm:ApiKey"] = _llmKey, ["Llm:Effort"] = "turbo",
+        });
 
         failure.Should().BeOfType<AiConfigurationException>().Which.Message.Should()
-            .Contain("not available yet").And.NotContain(_llmKey);
+            .Contain("LLM_EFFORT").And.NotContain(_llmKey);
     }
 
     [Fact]

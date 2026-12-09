@@ -25,7 +25,7 @@ public partial class AppShellTests(PostgresAppFactory factory)
 
     [Theory]
     [InlineData("/library", "Library", false)]
-    [InlineData("/mocks/new", "New mock", true)]
+    [InlineData("/mocks/new", "New mock", false)]
     [InlineData("/results", "Results", true)]
     public async Task S1_1_2_AC1_Each_nav_destination_renders_and_its_link_is_current(string path, string heading, bool placeholder)
     {

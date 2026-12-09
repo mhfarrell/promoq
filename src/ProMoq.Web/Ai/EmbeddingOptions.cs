@@ -37,6 +37,19 @@ public class EmbeddingOptions
     /// <summary>Estimated tokens per minute this app may send (voyage-4, tier 1: 8M).</summary>
     public int TokensPerMinute { get; set; } = 8_000_000;
 
+    /// <summary>Longest stored <see cref="ModelKey"/>, in characters.</summary>
+    public const int ModelKeyMaxLength = 100;
+
+    /// <summary>
+    /// Identifies the vector space: <c>Fake</c> for the Fake provider (any casing), otherwise
+    /// <c>Voyage:{Model}:{Dimensions}</c> (e.g. <c>Voyage:voyage-4:1024</c>), with the provider's canonical name so the
+    /// casing or spacing of <c>EMBEDDING_PROVIDER</c> never changes the key. Stamped on every passage when it's embedded
+    /// and compared exactly at retrieval (S3.1.1 AC4).
+    /// </summary>
+    public string ModelKey => AiProviderNames.Is(Provider, AiProviderNames.Fake)
+        ? AiProviderNames.Fake
+        : $"{AiProviderNames.Voyage}:{Model.Trim()}:{Dimensions}";
+
     /// <summary>How long one HTTP request may take.</summary>
     public int RequestTimeoutSeconds { get; set; } = 120;
 }

@@ -23,16 +23,38 @@ public class AiProviderRegistrationTests
         provider.GetRequiredService<IEmbeddingProvider>().Should().BeOfType<FakeEmbeddingProvider>();
     }
 
-    [Fact]
-    public void S1_2_1_Config_Given_Anthropic_then_resolving_the_generator_throws_instead_of_falling_back_to_Fake()
+    [Theory]
+    [InlineData("Anthropic")]
+    [InlineData(" anthropic ")]
+    public void S3_2_1_Given_Anthropic_with_a_key_then_the_Claude_generator_is_registered(string llmProvider)
     {
-        using var provider = Build(new() { ["Llm:Provider"] = "Anthropic", ["Llm:ApiKey"] = Guid.NewGuid().ToString("N") });
+        using var provider = Build(new() { ["Llm:Provider"] = llmProvider, ["Llm:ApiKey"] = Guid.NewGuid().ToString("N") });
+
+        provider.GetRequiredService<IQuestionGenerator>().Should().BeOfType<AnthropicQuestionGenerator>();
+        provider.GetRequiredService<IQuestionGenerator>().Should().BeSameAs(
+            provider.GetRequiredService<IQuestionGenerator>(), "it holds no HTTP state, so one instance serves every caller");
+        provider.GetRequiredService<IEmbeddingProvider>().Should().BeOfType<FakeEmbeddingProvider>(
+            "the embedding provider is chosen independently of the generator");
+    }
+
+    [Fact]
+    public void The_Claude_HttpClient_leaves_timeouts_to_the_SDK()
+    {
+        using var provider = Build(new());
+
+        var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(AnthropicQuestionGenerator.HttpClientName);
+
+        client.Timeout.Should().Be(Timeout.InfiniteTimeSpan, "the SDK enforces Llm:RequestTimeoutSeconds per attempt");
+    }
+
+    [Fact]
+    public void S1_2_1_AC3_Given_Anthropic_with_an_empty_key_then_the_generator_names_the_key()
+    {
+        using var provider = Build(new() { ["Llm:Provider"] = "Anthropic", ["Llm:ApiKey"] = "" });
 
         var act = () => provider.GetRequiredService<IQuestionGenerator>();
 
-        act.Should().Throw<AiConfigurationException>().Which.Message.Should().NotContain("Anthropic");
-        provider.GetRequiredService<IEmbeddingProvider>().Should().BeOfType<FakeEmbeddingProvider>(
-            "the embedding provider is chosen independently of the generator");
+        act.Should().Throw<AiConfigurationException>().Which.Message.Should().Contain("LLM_API_KEY");
     }
 
     [Fact]
