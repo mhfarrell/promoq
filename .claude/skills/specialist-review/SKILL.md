@@ -40,7 +40,7 @@ Launch the one agent as a **fresh** agent, never a `fork` (model and effort come
 Don't include your reasoning, design rationale, what you already tested, or which areas you think are fine. The reviewer reads `CLAUDE.md` and the code itself.
 
 ## 4. Report
-Report every finding **verbatim**, most severe first, plus anything the agent flagged as out of scope. You may try to reproduce a finding and mark it "reproduced" or "not reproduced", but **don't drop or downgrade any**: that would be validating your own work in your own context. If you disagree with a finding, say so on a separate line and offer to send it to a fresh `senior-contrarian`. Don't fix anything unless the user asks. After fixes, re-check with another fresh review, not your own tests.
+Report every finding **verbatim**, most severe first, plus anything the agent flagged as out of scope. You may try to reproduce a finding and mark it "reproduced" or "not reproduced", but **don't drop or downgrade any**: that would be validating your own work in your own context. If you disagree with a finding, say so on a separate line and offer to send it to a fresh `senior-contrarian`. Don't fix anything unless the user asks. After fixes, run **one** re-check with a fresh reviewer, scoped to the fix commit (`git diff <before-fix> <fix>`), not your own tests. Fix any low or wording-only findings from that re-check, cover them with tests and record them; don't start another round. Only a critical or high finding, or a medium one that changes behaviour, justifies another round, and only after asking the user (see the review-cycle cap in `CLAUDE.md`).
 
 ## Findings format (give this to the agent)
 ```
