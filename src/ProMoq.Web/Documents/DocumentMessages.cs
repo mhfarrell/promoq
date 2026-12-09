@@ -23,6 +23,28 @@ public static class DocumentMessages
     public const string EmbeddingFailed =
         "Embedding failed, so no passages were kept. Please upload it again later.";
 
+    /// <summary>S2.2.4: 429s went on for the whole rate-limit window with no batch succeeding.</summary>
+    public const string RateLimited =
+        "The embedding service kept rate-limiting this account, so no passages were kept. Please upload it again later.";
+
+    /// <summary>S2.2.4: Voyage's 429 said the account has no payment method (reduced limits).</summary>
+    public const string NoPaymentMethod =
+        "The embedding service is limiting this account because it has no payment method, so no passages were kept. Add one at dashboard.voyageai.com, then upload it again.";
+
+    /// <summary>S2.3.1: confirm prompt; the name is shown separately, as plain text.</summary>
+    public const string DeleteConfirm =
+        "Delete this document and all its passages? Mocks that used it keep their questions, but their sources will show as removed.";
+
+    /// <summary>S2.3.1: confirm prompt for a Pending or Processing document.</summary>
+    public const string DeleteConfirmProcessing =
+        "This document is still being processed. Delete it and stop processing?";
+
+    /// <summary>S2.3.1: the document was already gone (another tab, or deleted twice).</summary>
+    public const string AlreadyDeleted = "This document was already deleted.";
+
+    /// <summary>S2.3.1: the delete itself failed (for example the database was unavailable).</summary>
+    public const string DeleteFailed = "The document couldn't be deleted. Please try again.";
+
     public const string Interrupted = "Processing was interrupted (the app restarted). Please upload it again.";
 
     public const string Unexpected = "Something went wrong while processing this PDF. Please upload it again.";

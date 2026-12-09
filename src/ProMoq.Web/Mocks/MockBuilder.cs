@@ -72,11 +72,14 @@ public sealed partial class MockBuilder(
 
             // Retrieval is quick next to a model call, so it runs one at a time: the retriever needn't be thread-safe.
             using var retrievalGate = new SemaphoreSlim(1, 1);
+            var failures = new FailureCauses();
             var parallel = new ParallelOptions { MaxDegreeOfParallelism = _maxParallel, CancellationToken = cancellationToken };
             await Parallel.ForEachAsync(
-                work, parallel, async (item, token) => await BuildQuestionAsync(mockId, item, retrievalGate, token));
+                work, parallel, async (item, token) => await BuildQuestionAsync(mockId, item, retrievalGate, failures, token));
 
-            var result = await store.FinishAsync(mockId, cancellationToken);
+            // S3.2.5: when every failed call had the same known cause, a mock with nothing generated says which.
+            var noneGenerated = MockMessages.NoneGeneratedFor(failures.Shared);
+            var result = await store.FinishAsync(mockId, noneGenerated, cancellationToken);
             LogFinished(logger, mockId, result.Status, result.Passed, result.Requested, result.Generated, result.Rejected);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -96,10 +99,10 @@ public sealed partial class MockBuilder(
 
     /// <summary>One seed, start to finish. Throws only for cancellation or a store failure.</summary>
     private async Task BuildQuestionAsync(
-        Guid mockId, SeedWork work, SemaphoreSlim retrievalGate, CancellationToken cancellationToken)
+        Guid mockId, SeedWork work, SemaphoreSlim retrievalGate, FailureCauses failures, CancellationToken cancellationToken)
     {
         var seedId = work.SeedId;
-        var outcome = await TryBuildQuestionAsync(mockId, work, retrievalGate, cancellationToken);
+        var outcome = await TryBuildQuestionAsync(mockId, work, retrievalGate, failures, cancellationToken);
         if (outcome.Question is null)
         {
             await store.RecordRejectedAsync(mockId, outcome.Generated, cancellationToken);
@@ -111,16 +114,16 @@ public sealed partial class MockBuilder(
     }
 
     private async Task<SeedOutcome> TryBuildQuestionAsync(
-        Guid mockId, SeedWork work, SemaphoreSlim retrievalGate, CancellationToken cancellationToken)
+        Guid mockId, SeedWork work, SemaphoreSlim retrievalGate, FailureCauses failures, CancellationToken cancellationToken)
     {
         var seedId = work.SeedId;
-        var passages = await RetrieveAsync(mockId, seedId, retrievalGate, cancellationToken);
+        var passages = await RetrieveAsync(mockId, seedId, retrievalGate, failures, cancellationToken);
         if (passages.Count == 0)
         {
             return new SeedOutcome(null, Generated: false);
         }
 
-        var (valid, generated) = await GenerateValidAsync(mockId, seedId, passages, cancellationToken);
+        var (valid, generated) = await GenerateValidAsync(mockId, seedId, passages, failures, cancellationToken);
         if (valid is null)
         {
             return new SeedOutcome(null, generated);
@@ -138,7 +141,7 @@ public sealed partial class MockBuilder(
 
     /// <summary>The seed and its related passages, de-duplicated; empty if the seed isn't usable or retrieval failed.</summary>
     private async Task<IReadOnlyList<SourcePassage>> RetrieveAsync(
-        Guid mockId, long seedId, SemaphoreSlim retrievalGate, CancellationToken cancellationToken)
+        Guid mockId, long seedId, SemaphoreSlim retrievalGate, FailureCauses failures, CancellationToken cancellationToken)
     {
         IReadOnlyList<RetrievedPassage> retrieved;
         await retrievalGate.WaitAsync(cancellationToken);
@@ -149,6 +152,7 @@ public sealed partial class MockBuilder(
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             LogRetrievalFailed(logger, mockId, seedId, ex.GetType().Name);
+            failures.Record(GenerationFailureCause.Other);
             return [];
         }
         finally
@@ -170,7 +174,7 @@ public sealed partial class MockBuilder(
 
     /// <summary>Generate and run the code checks, with one retry shared by exceptions and invalid output.</summary>
     private async Task<(GeneratedQuestion? Question, bool Generated)> GenerateValidAsync(
-        Guid mockId, long seedId, IReadOnlyList<SourcePassage> passages, CancellationToken cancellationToken)
+        Guid mockId, long seedId, IReadOnlyList<SourcePassage> passages, FailureCauses failures, CancellationToken cancellationToken)
     {
         var retrievedIds = passages.Select(p => p.Id).ToHashSet();
         var generated = false;
@@ -185,6 +189,7 @@ public sealed partial class MockBuilder(
             {
                 // An HttpClient timeout is an OperationCanceledException too; it's a failure, not a shutdown.
                 LogGenerateFailed(logger, mockId, seedId, attempt, ex.GetType().Name);
+                failures.Record(ex is QuestionGenerationException generation ? generation.Cause : GenerationFailureCause.Other);
                 continue;
             }
 
@@ -233,6 +238,38 @@ public sealed partial class MockBuilder(
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The causes of every failed generation call and retrieval in one run (S3.2.5). Thread-safe: seeds run in
+    /// parallel.
+    /// </summary>
+    private sealed class FailureCauses
+    {
+        private readonly Lock _lock = new();
+        private GenerationFailureCause? _first;
+        private bool _mixed;
+
+        /// <summary>The one cause every recorded failure shared; null when none was recorded or they differ.</summary>
+        public GenerationFailureCause? Shared
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _mixed ? null : _first;
+                }
+            }
+        }
+
+        public void Record(GenerationFailureCause cause)
+        {
+            lock (_lock)
+            {
+                _first ??= cause;
+                _mixed |= _first != cause;
+            }
+        }
     }
 
     private sealed record SeedOutcome(GeneratedQuestion? Question, bool Generated);

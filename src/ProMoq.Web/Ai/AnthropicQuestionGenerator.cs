@@ -12,8 +12,13 @@ namespace ProMoq.Web.Ai;
 /// that can't be parsed. The caller retries once, then skips the question (S3.2.1 AC4). The message never carries the
 /// key, the prompt or the model's text.
 /// </summary>
-public sealed class QuestionGenerationException(string message, Exception? innerException = null)
-    : Exception(message, innerException);
+public sealed class QuestionGenerationException(
+    string message, Exception? innerException = null, GenerationFailureCause cause = GenerationFailureCause.Other)
+    : Exception(message, innerException)
+{
+    /// <summary>Why the call failed, when it's a cause the student can act on (S3.2.5); otherwise Other.</summary>
+    public GenerationFailureCause Cause { get; } = cause;
+}
 
 /// <summary>
 /// <see cref="IQuestionGenerator"/> on Claude, through the official Anthropic SDK (D2, D5). Prompts come from
@@ -130,18 +135,22 @@ public sealed partial class AnthropicQuestionGenerator : IQuestionGenerator
         }
         catch (AnthropicException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            var status = ex is AnthropicApiException api
-                ? ((int)api.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture)
-                : "no response";
-            LogApiFailed(_logger, operation, status, ex.GetType().Name);
-            throw new QuestionGenerationException($"The Claude API call failed ({ex.GetType().Name}, status {status}).", ex);
+            int? statusCode = ex is AnthropicApiException api ? (int)api.StatusCode : null;
+            var status = statusCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "no response";
+            var (errorType, apiMessage) = ex is AnthropicServiceException service ? ErrorOf(service) : (null, null);
+            var cause = ClaudeErrors.Classify(statusCode, errorType, apiMessage);
+
+            // Anthropic's message is API text (never the prompt, the reply or the key), so it's logged, cut to length.
+            LogApiFailed(_logger, operation, status, errorType ?? "none", ClaudeErrors.ForLog(apiMessage), ex.GetType().Name);
+            throw new QuestionGenerationException(
+                $"The Claude API call failed ({ex.GetType().Name}, status {status}, {errorType ?? "no error type"}).", ex, cause);
         }
         catch (Exception ex) when (ex is (OperationCanceledException or HttpRequestException) && !cancellationToken.IsCancellationRequested)
         {
             // The SDK's own timeout, after its retries, surfaces as a TaskCanceledException. The caller didn't cancel,
             // so it's a failed call to retry or skip, not a shutdown.
             var reason = ex is OperationCanceledException ? "timed out" : "no response";
-            LogApiFailed(_logger, operation, reason, ex.GetType().Name);
+            LogApiFailed(_logger, operation, reason, "none", "none", ex.GetType().Name);
             throw new QuestionGenerationException($"The Claude API call failed ({reason}).", ex);
         }
 
@@ -202,6 +211,35 @@ public sealed partial class AnthropicQuestionGenerator : IQuestionGenerator
         return string.IsNullOrWhiteSpace(category) ? "unknown" : category;
     }
 
+    /// <summary>
+    /// Anthropic's <c>error.type</c> (raw, so a type this SDK version doesn't know still shows) and
+    /// <c>error.message</c>; either is null when the body doesn't carry it.
+    /// </summary>
+    private static (string? Type, string? Message) ErrorOf(AnthropicServiceException ex)
+    {
+        string? type;
+        try
+        {
+            type = ex.Type?.Raw();
+        }
+        catch (Exception e) when (e is AnthropicException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            type = null;
+        }
+
+        string? message;
+        try
+        {
+            message = ex.ApiMessage;
+        }
+        catch (Exception e) when (e is AnthropicException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            message = null;
+        }
+
+        return (string.IsNullOrWhiteSpace(type) ? null : type, message);
+    }
+
     private static string ServedModel(BetaMessage response) => response.Model.Raw() ?? "unknown";
 
     private static Effort ToEffort(string? effort) => effort?.Trim().ToLowerInvariant() switch
@@ -230,6 +268,7 @@ public sealed partial class AnthropicQuestionGenerator : IQuestionGenerator
     private static partial void LogUnusable(ILogger logger, string operation, string problem, string messageId);
 
     [LoggerMessage(EventId = 3203, Level = LogLevel.Warning,
-        Message = "Claude {Operation} call failed: status {Status} ({ErrorType})")]
-    private static partial void LogApiFailed(ILogger logger, string operation, string status, string errorType);
+        Message = "Claude {Operation} call failed: status {Status}, error type {ApiErrorType}, message {ApiMessage} ({ExceptionType})")]
+    private static partial void LogApiFailed(
+        ILogger logger, string operation, string status, string apiErrorType, string apiMessage, string exceptionType);
 }
