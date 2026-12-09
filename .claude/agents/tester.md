@@ -28,6 +28,8 @@ Use FluentAssertions for every assertion in every test project (pinned to 7.x; v
 - Cover the edges: empty and huge PDFs, non-PDF uploads, malformed or partial model output, duplicate or ambiguous MCQ answers, timeouts and provider errors.
 - The LLM is always faked in automated tests; no test may call a paid or rate-limited API. Use recorded fixtures for generation output.
 - Tests must be deterministic: no real clock, random seeds fixed, no order dependence.
+- Async ordering in bUnit (save order, once-only reloads, submit draining): hold each task on a `TaskCompletionSource` and release it in steps. Never assert `Times.Never` or a call count at an arbitrary moment. Revert the fix once to see each such test fail.
+- In a worktree, send one simple command per call from the worktree root: no `cd … &&` chains and no heredocs piped into interpreters. Edit files with Edit/Write (CLAUDE.md "Shell and naming").
 - Run the suite and report the exact command and counts; never claim a pass you didn't see.
 
 ## Review mode

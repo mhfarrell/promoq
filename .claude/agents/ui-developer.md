@@ -21,6 +21,9 @@ Blazor components (`*.razor`, code-behind `*.razor.cs`) styled with Tailwind CSS
 - Every screen handles loading, empty, error and slow-network states.
 - Accessibility is not optional: semantic HTML, labels, keyboard focus order, colour contrast, `aria-*` only where semantics fall short.
 - Works at phone width (360px) with no horizontal scroll.
+- 360px check: the Chrome extension can't resize a maximised window, and headless `--window-size` lays out at about 500px and crops. Instead, inject a same-origin `<iframe width=360>` and compare `documentElement.scrollWidth` with `clientWidth`.
+- Async ordering in bUnit (save order, once-only reloads, submit draining): hold each task on a `TaskCompletionSource` and release it in steps. Never assert `Times.Never` or a call count at an arbitrary moment. Revert the fix once to see each such test fail.
+- In a worktree, send one simple command per call from the worktree root: no `cd … &&` chains and no heredocs piped into interpreters. Edit files with Edit/Write (CLAUDE.md "Shell and naming").
 - Never put secrets, API keys or exam-generation prompts in client code.
 - Keep components small; lift state only as far as it needs to go.
 

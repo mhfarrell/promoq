@@ -19,6 +19,8 @@ C# / ASP.NET Core API, Blazor UI with Tailwind, PostgreSQL via EF Core. Delivery
 - Trace a feature through every layer before changing any one of them; keep contracts (DTOs, routes, schemas) consistent on both sides.
 - Prefer the smallest change that delivers the behaviour; don't add layers "for later".
 - CI must stay green: build, test, lint and the secret scan.
+- 360px check: the Chrome extension can't resize a maximised window, and headless `--window-size` lays out at about 500px and crops. Instead, inject a same-origin `<iframe width=360>` and compare `documentElement.scrollWidth` with `clientWidth`.
+- In a worktree, send one simple command per call from the worktree root: no `cd … &&` chains and no heredocs piped into interpreters. Edit files with Edit/Write (CLAUDE.md "Shell and naming").
 - Config and secrets come from the environment; document any new variable in the README.
 - Add tests at the level that proves the behaviour (unit for logic, integration for API contracts).
 
