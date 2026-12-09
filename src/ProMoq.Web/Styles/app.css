@@ -8,3 +8,18 @@
 h1:focus {
     outline: none;
 }
+
+/* Deliberately overrides the body lock in Fluent UI 5.1.0's "required" default-fuib.css
+   (body { height: 100dvh; overflow: hidden; }) so the document scrolls, not an inner element:
+   Blazor resets the window scroll on navigation, so each page opens at the top and Back restores
+   its position. Unlayered and more specific than Fluent's `body`, so it wins whatever the load
+   order. Revisit if FluentLayout is adopted, since it expects the locked body. */
+html body {
+    height: auto;
+    overflow: visible;
+}
+
+/* The page scrollbar now belongs to html; match the colours Fluent gave body's scrollbar. */
+html {
+    scrollbar-color: var(--colorNeutralForeground4) var(--colorNeutralBackground2);
+}
