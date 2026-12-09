@@ -19,7 +19,10 @@ public sealed class UnreadablePdfException(string reason, Exception? innerExcept
 /// </summary>
 public sealed class PdfTextReader : IDisposable
 {
-    /// <summary>Longest text kept from one page; a page with more is cut (bounds memory on a hostile PDF).</summary>
+    /// <summary>
+    /// Longest text kept from one page; a page with more is cut. This limits the stored text only, not memory while
+    /// the page is parsed: PdfPig has already built the full page text by then.
+    /// </summary>
     public const int MaxCharsPerPage = 100_000;
 
     public const int DefaultPagesPerReopen = 500;

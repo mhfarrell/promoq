@@ -116,11 +116,15 @@ public class AiConfigurationValidatorTests
     }
 
     [Theory]
-    [InlineData(0, 1, 1)]
-    [InlineData(1001, 1, 1)]
-    [InlineData(100, 0, 1)]
-    [InlineData(100, 1, 0)]
-    public void Given_Voyage_with_unusable_limits_then_it_is_an_error(int maxTexts, int requestsPerMinute, int tokensPerMinute)
+    [InlineData(0, 1, 1, 1, 1)]
+    [InlineData(1001, 1, 1, 1, 1)]
+    [InlineData(100, 0, 1, 1, 1)]
+    [InlineData(100, 1, 0, 1, 1)]
+    [InlineData(100, 1, 1, 0, 1)]
+    [InlineData(100, 1, 1, 320_001, 1)]
+    [InlineData(100, 1, 1, 1, 0)]
+    public void Given_Voyage_with_unusable_limits_then_it_is_an_error(
+        int maxTexts, int requestsPerMinute, int tokensPerMinute, int maxTokens, int timeoutSeconds)
     {
         var embedding = new EmbeddingOptions
         {
@@ -129,6 +133,8 @@ public class AiConfigurationValidatorTests
             MaxTextsPerRequest = maxTexts,
             RequestsPerMinute = requestsPerMinute,
             TokensPerMinute = tokensPerMinute,
+            MaxTokensPerRequest = maxTokens,
+            RequestTimeoutSeconds = timeoutSeconds,
         };
 
         Errors(embedding: embedding).Should().ContainSingle().Which.Should().StartWith("Embedding:").And.NotContain(SampleKey);
