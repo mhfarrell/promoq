@@ -63,7 +63,13 @@ Write the review to `docs/evidence/reviews/YYYY-MM-DD-<target>.md` (create the f
 - accepted findings in full; deferred and rejected ones with the team lead's one-line reason
 - the contrarian's disputes that changed the outcome
 
-Then show the user the verdict, the accepted findings (most severe first) and the file path. Don't apply fixes unless the user asks; when they do, route each fix to the matching specialist, then run **one** re-check of the fixes by a fresh reviewer, scoped to the fix commits: a `specialist-review`, or a `deep-review` limited to the fix commits (target `<before-fix>..<fix>`) when the fixes span several areas. The reviewer may read surrounding code but reports only on the fixes; its severity labels decide (in a `deep-review` re-check, the team lead's final call). Findings that aren't critical, high or a behaviour-changing medium are fixed, covered by a test where one applies and recorded in the PR or evidence log, with no further round. Only a critical or high finding, or a medium the reviewer says changes behaviour, justifies another round, and only after asking the user (see the review-cycle cap in `CLAUDE.md`).
+Then show the user the verdict, the accepted findings (most severe first) and the file path. Don't apply fixes unless the user asks; when they do, route each fix to the matching specialist, then run **one** re-check of the fixes by a fresh reviewer, scoped to the fix commits (`<before-fix>..<fix>`):
+- **Fixes under about 600 changed lines:** use one fresh area agent per area the fixes touch (`ui-developer`, `dotnet-developer`, `tester`, `fullstack-developer`), all launched in one message.
+  - Brief each as in `specialist-review` step 3, plus its area's file list.
+  - Don't run the contrarian or team lead, unless a reviewer reports a critical, high or behaviour-changing medium. Then send only those findings to a fresh `senior-contrarian` and the `team-lead` (`effort: "xhigh"`), in the same round.
+- **Fixes of about 600 changed lines or more:** a `deep-review` limited to the fix commits, whatever the number of areas.
+
+The reviewers may read surrounding code but report only on the fixes. Their severity labels decide; for escalated findings, or in a `deep-review` re-check, the team lead has the final call. Findings that aren't critical, high or a behaviour-changing medium are fixed, covered by a test where one applies and recorded in the PR or evidence log, with no further round. Only a critical or high finding, or a medium the reviewer says changes behaviour, justifies another round, and only after asking the user (see the review-cycle cap in `CLAUDE.md`).
 
 ## Findings format (give this to every reviewer)
 ```

@@ -102,3 +102,16 @@ Where the subagent input went:
 One bounded re-check of the fix commit follows.
 
 **Re-check (PR #14):** approve, with one low. The restore recipe fails with a pathspec error when the migration being undone is the first one and was never committed, because the snapshot is untracked. Fix: delete the snapshot too when it isn't in that commit. No further round, under the review-cycle cap.
+
+**Applied (Matt, 9 Dec 2026):** the lighter re-check rule proposed after E2 and E3. Fix sets under about 600 changed lines get one `specialist-review` per area. The contrarian and team lead run only for a critical, high or behaviour-changing medium. Updated in `CLAUDE.md` (review-cycle cap), `.claude/skills/deep-review/SKILL.md`, `.claude/skills/specialist-review/SKILL.md` and the review memory.
+
+**Review (PR #15):** one specialist review (fullstack), approve with fixes. Findings and fixes:
+- **Medium, changes behaviour:** "one `specialist-review` per area" couldn't be run, because the skill picks a single reviewer for the whole diff. Fix: one fresh area agent per area, briefed as in `specialist-review` step 3 plus its file list. Step 1's 400-line `deep-review` suggestion is now waived for these re-checks.
+- **Low:** a fix set of 600 lines or more in a single area had no rule. Fix: 600 lines or more always gets a `deep-review` limited to the fix commits, whatever the number of areas.
+- **Low:** `specialist-review` said its labels decide even for escalated findings. Fix: escalated findings get the team lead's final call (at `xhigh`).
+
+One bounded re-check of the fix commit follows.
+
+**Re-check (PR #15):** approve with fixes, two lows, both fixed with no further round under the cap.
+- Step 2's single-reviewer pick still applied to multi-area re-checks. Step 2 now says to launch one agent per area, classified with its table.
+- The final call in a `deep-review` re-check wasn't mentioned. It now says the team lead decides there too.
