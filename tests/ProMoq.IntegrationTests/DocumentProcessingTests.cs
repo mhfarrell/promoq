@@ -136,6 +136,56 @@ public class DocumentProcessingTests(PostgresAppFactory factory)
 
     [Fact]
     [Trait("Story", "S2.2.2 AC2")]
+    public async Task A_provider_timeout_is_retried_like_any_failed_call()
+    {
+        // HttpClient reports a timeout as TaskCanceledException while the worker's own token is not cancelled.
+        var embedder = new ScriptedEmbedder(call => call == 2, () => new TaskCanceledException("Simulated timeout."));
+        using var host = factory.WithHost(embedder);
+
+        var id = await host.Services.UploadAcceptedAsync("slow.pdf", DocumentTestSupport.ProsePdf(4, seed: 407));
+        var summary = await host.Services.WaitUntilDoneAsync(id);
+
+        summary.Status.Should().Be(DocumentStatus.Ready);
+        embedder.Calls.Should().Be(3, "two batches, and the timed-out one was retried once");
+    }
+
+    [Fact]
+    [Trait("Story", "S2.2.2 AC2")]
+    public async Task Timeouts_on_the_retry_too_fail_the_document_as_an_embedding_failure()
+    {
+        var embedder = new ScriptedEmbedder(call => call >= 2, () => new TaskCanceledException("Simulated timeout."));
+        using var host = factory.WithHost(embedder);
+
+        var id = await host.Services.UploadAcceptedAsync("timeouts.pdf", DocumentTestSupport.ProsePdf(4, seed: 408));
+        var summary = await host.Services.WaitUntilDoneAsync(id);
+
+        summary.Status.Should().Be(DocumentStatus.Failed);
+        summary.FailureReason.Should().Be(DocumentMessages.EmbeddingFailed);
+        embedder.Calls.Should().Be(3, "batch one, then batch two and its one retry");
+        (await host.Services.PassagesAsync(id)).Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Story", "S2.1.2 AC3")]
+    public async Task A_page_that_fails_to_parse_fails_the_document_and_removes_saved_batches()
+    {
+        // Batches of 2: pages 1-4 are embedded and saved, then page 5 can't be parsed.
+        var pages = Enumerable.Range(1, 6).Select(page => TestPdfs.Prose(409_000 + page, 3)).ToArray();
+        var embedder = new ScriptedEmbedder(_ => false);
+        using var host = factory.WithHost(embedder);
+
+        var id = await host.Services.UploadAcceptedAsync("broken-page.pdf", TestPdfs.WithDamagedPage(5, pages));
+        var summary = await host.Services.WaitUntilDoneAsync(id);
+
+        summary.Status.Should().Be(DocumentStatus.Failed);
+        summary.FailureReason.Should().Be(DocumentMessages.DamagedPage(5));
+        embedder.Calls.Should().Be(2, "pages 1-4 were saved before page 5 failed");
+        (await host.Services.PassagesAsync(id)).Should().BeEmpty();
+        (await factory.UploadFilesLeftAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    [Trait("Story", "S2.2.2 AC2")]
     public async Task Wrong_sized_vectors_count_as_a_failed_call()
     {
         var embedder = new WrongSizeEmbedder();
