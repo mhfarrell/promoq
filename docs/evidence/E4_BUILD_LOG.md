@@ -22,6 +22,7 @@ Branch `feat/e4-take-exam`, from `dev` at `e31b44a`.
 | dotnet-developer | `feat/e4-sitting` | opus xhigh | Row locks, idempotent create, submit races | `ExamSitting`, `AttemptMarker`, unit and integration tests, the no-AI test | 59 | 150k |
 | ui-developer | `feat/e4-ui` | opus medium | One page | `Sitting.razor(.cs)`, bUnit tests | 33 | 109k |
 
+- Tokens only, from Claude Code's subagent totals (the same measure as `E2_BUILD_LOG.md`).
 - Both stayed within the 50-call guide or close to it. Their branches merged with no conflicts.
 
 ## What was built
@@ -37,6 +38,8 @@ Branch `feat/e4-take-exam`, from `dev` at `e31b44a`.
 - **S3.2.4 AC2 is now complete:** "Start mock" leads to a working sitting page.
 
 ## Verification
+Counts are from local runs: CI has no .NET build or test job until E6.
+
 | Check | Result |
 |---|---|
 | `dotnet build ProMoq.slnx` (merged) | 0 warnings, 0 errors |
@@ -48,6 +51,7 @@ Branch `feat/e4-take-exam`, from `dev` at `e31b44a`.
 ### AC → test map
 | AC | Tests |
 |---|---|
+| S4.1.1 AC1, AC2 set up a mock (built in E3) | `NewMockPageTests`: `S411_AC1_CountBounds`, `S411_OutOfRangeNotStarted`, `S411_AC2_ZeroDisablesGenerate`. The 4-option format is enforced at generation (`QuestionValidator`) and shown on the sitting page |
 | S4.1.2 AC1 one question, counter, next/previous | `SittingPageTests` (S4_1_2_AC1_*) |
 | S4.1.2 AC2 selection kept, saved as you go | `SittingPageTests` (S4_1_2_AC2_*); `ExamSittingTests` save, replace and clear |
 | S4.1.2 AC3 no AI calls | `ExamSittingTests` no-AI host test; `AttemptMarkerTests` (DI resolves without `AddAiProviders`) |
@@ -59,7 +63,15 @@ Branch `feat/e4-take-exam`, from `dev` at `e31b44a`.
 - **No resits.** There's one attempt per mock; a resit means generating a new mock.
 - **A lost start race logs an error-level EF line** for the caught unique violation. It's harmless; `INSERT … ON CONFLICT DO NOTHING` would silence it.
 - **Carried forward from E3, not needed by any E4 AC:** RC2 (a run cut short ends Ready without saying it stopped early), the F6 rider, F8 (no cap on queued mocks) and the live Claude smoke test, which needs Matt's key.
-- **Not yet checked in a real browser** at 360 px width (bUnit only), until the Compose smoke below.
+- **F1b (deferred, low):** the sitting page flashes "Loading your mock…" and loads twice per visit (prerender, then interactive), the same as Library and NewMock. Follow-up: persisted component state on all three pages.
+- **C4 (deferred, low):** with two tabs on one sitting, the unanswered count comes from this tab's saves. Marking always uses the server's rows.
+- **C5 (rejected as a defect, product call for Matt):** one attempt per mock, and a one-click submit when nothing is unanswered (S4.1.3 AC1), make a misclicked Submit final. A resit means generating a new mock.
 
 ## Review
-To follow on the PR.
+See `docs/evidence/reviews/2026-12-09-pr17-e4-take-exam.md`.
+- **Deep review:** 6 first-pass reviewers, then the senior contrarian, then the team lead. 16 findings plus C1–C5. Verdict: **approve with fixes**.
+- **Accepted mediums:**
+  - Changing behaviour: F1a (radios disabled until the page is interactive) and F2 (Submit drains pending saves before counting).
+  - Test gaps that don't change behaviour: F8, F9 and F13.
+- **Accepted lows:** F3, F5, F6, F10–F16, C1, C2 and C3.
+- **Deferred:** F1b and C4. **Rejected:** C5.
