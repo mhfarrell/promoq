@@ -25,6 +25,20 @@ public sealed class SittingPageTests : BunitContext
         Services.AddLogging();
         Services.AddSingleton(_sitting.Object);
         JSInterop.Mode = JSRuntimeMode.Loose;
+        SetRendererInfo(new RendererInfo("Server", isInteractive: true));
+    }
+
+    [Fact]
+    public void S4_1_2_StaticRenderDisabled()
+    {
+        // The prerender has no circuit, so a click there would be lost: the radios stay disabled until interactive.
+        SetRendererInfo(new RendererInfo("Static", isInteractive: false));
+        Started(View(null, null, null));
+
+        var cut = RenderPage();
+
+        cut.Find("[data-testid=stem]").TextContent.Should().Be("Stem 1");
+        cut.Find("[data-testid=question]").HasAttribute("disabled").Should().BeTrue();
     }
 
     [Fact]
@@ -249,7 +263,7 @@ public sealed class SittingPageTests : BunitContext
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=score]").TextContent.Should().Be("You scored 2 / 3 (67%)"));
         Heading(cut).Should().Be("Mock submitted");
-        Radios(cut).Where(r => !r.HasAttribute("disabled")).Should().BeEmpty();
+        Radios(cut).Should().BeEmpty();
         cut.FindAll("[data-testid=submit]").Should().BeEmpty();
         cut.FindAll("[data-testid=next]").Should().BeEmpty();
         cut.Find("[data-testid=review-note]").TextContent.Should().Contain("detailed review");
@@ -313,6 +327,7 @@ public sealed class SittingPageTests : BunitContext
 
         cut.Find("[data-testid=refusal]").TextContent.Should().Be(message);
         cut.Find("[data-testid=new-mock-link]").GetAttribute("href").Should().Be("mocks/new");
+        cut.FindAll("[data-testid=progress-link]").Should().HaveCount(status == StartAttemptStatus.StillGenerating ? 1 : 0);
         Radios(cut).Should().BeEmpty();
         _sitting.Verify(s => s.GetAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -391,6 +406,171 @@ public sealed class SittingPageTests : BunitContext
         cut.FindAll("img").Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(SaveAnswerOutcome.Saved, 1)]
+    [InlineData(SaveAnswerOutcome.InvalidOption, 2)]
+    public void S4_1_3_SubmitDrainsSaves(SaveAnswerOutcome first, int unanswered)
+    {
+        Started(View(null, null, null));
+        var q1 = Held(1, 0);
+        var q2 = Held(2, 0);
+        var cut = RenderPage();
+
+        Radios(cut)[0].Change(true);
+        WaitForSave(1, 0);
+        Click(cut, "submit");
+
+        cut.WaitForAssertion(() => Disabled(cut, "submit").Should().BeTrue());
+        cut.FindAll("[data-testid=confirm]").Should().BeEmpty();
+
+        // A save chosen while Submit waits must be counted too.
+        Click(cut, "next");
+        Radios(cut)[0].Change(true);
+        cut.InvokeAsync(() => q1.SetResult(first));
+        WaitForSave(2, 0);
+        cut.FindAll("[data-testid=confirm]").Should().BeEmpty();
+
+        cut.InvokeAsync(() => q2.SetResult(SaveAnswerOutcome.Saved));
+
+        cut.WaitForAssertion(() =>
+            cut.Find("[data-testid=confirm-text]").TextContent.Should().Be(ExamMessages.UnansweredConfirm(unanswered)));
+        _sitting.Verify(s => s.SubmitAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void S4_1_2_SavesInOrder()
+    {
+        Started(View(null, null, null));
+        var first = Held(1, 3);
+        _sitting.Setup(s => s.SaveAnswerAsync(_attemptId, 1, 2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SaveAnswerOutcome.Saved);
+        var cut = RenderPage();
+
+        Radios(cut)[3].Change(true);
+        WaitForSave(1, 3);
+        Radios(cut)[2].Change(true);
+
+        // The second save waits for the first, so the server sees them in the order chosen.
+        _sitting.Verify(s => s.SaveAnswerAsync(_attemptId, 1, 2, It.IsAny<CancellationToken>()), Times.Never);
+        cut.InvokeAsync(() => first.SetResult(SaveAnswerOutcome.InvalidOption));
+
+        WaitForSave(1, 2);
+        cut.WaitForAssertion(() => Checked(cut).Should().Be(2));
+        cut.FindAll("[data-testid=save-error]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void S4_1_3_ConfirmSubmitOnce()
+    {
+        Started(View(null, null, null));
+        var submit = new TaskCompletionSource<AttemptScore?>();
+        _sitting.Setup(s => s.SubmitAsync(_attemptId, It.IsAny<CancellationToken>())).Returns(submit.Task);
+        var cut = RenderPage();
+        Click(cut, "submit");
+
+        Click(cut, "confirm-submit");
+        Click(cut, "confirm-submit");
+
+        Disabled(cut, "confirm-submit").Should().BeTrue();
+        Disabled(cut, "cancel-submit").Should().BeTrue();
+        cut.Find("[data-testid=question]").HasAttribute("disabled").Should().BeTrue();
+        _sitting.Verify(s => s.SubmitAsync(_attemptId, It.IsAny<CancellationToken>()), Times.Once);
+
+        cut.InvokeAsync(() => submit.SetResult(new AttemptScore(0, 3)));
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=score]").TextContent.Should().Be("You scored 0 / 3 (0%)"));
+        _sitting.Verify(s => s.SubmitAsync(_attemptId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void S4_1_2_LockedReloadsOnce()
+    {
+        _sitting.Setup(s => s.StartAsync(_mockId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StartAttemptResult(StartAttemptStatus.Started, _attemptId, null));
+        _sitting.SetupSequence(s => s.GetAsync(_attemptId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(View(null, null, null))
+            .ReturnsAsync(View(0, null, null) with { Submitted = true, Score = new AttemptScore(1, 3) });
+        var first = Held(1, 0);
+        _sitting.Setup(s => s.SaveAnswerAsync(_attemptId, 1, 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SaveAnswerOutcome.Locked);
+        var cut = RenderPage();
+
+        Radios(cut)[0].Change(true);
+        WaitForSave(1, 0);
+        Radios(cut)[1].Change(true);
+        cut.InvokeAsync(() => first.SetResult(SaveAnswerOutcome.Locked));
+
+        WaitForSave(1, 1);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=locked]").TextContent.Should().Be(ExamMessages.Locked));
+        _sitting.Verify(s => s.GetAsync(_attemptId, It.IsAny<CancellationToken>()), Times.Exactly(2));
+        // Announce adds a no-break space on every other call, so a second announcement would drop it.
+        cut.Find("[data-testid=announcer]").TextContent.Should().Be(ExamMessages.Locked + "\u00A0");
+    }
+
+    [Fact]
+    public async Task S4_1_2_LockedReloadFails()
+    {
+        _sitting.Setup(s => s.StartAsync(_mockId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StartAttemptResult(StartAttemptStatus.Started, _attemptId, null));
+        _sitting.SetupSequence(s => s.GetAsync(_attemptId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(View(null, null, null))
+            .ThrowsAsync(new InvalidOperationException(Sentinel));
+        var first = Held(1, 0);
+        var second = Held(1, 1);
+        var cut = RenderPage();
+
+        Radios(cut)[0].Change(true);
+        WaitForSave(1, 0);
+        var queued = Radios(cut)[1].ChangeAsync(new ChangeEventArgs { Value = true });
+        await cut.InvokeAsync(() => first.SetResult(SaveAnswerOutcome.Locked));
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=load-error]").TextContent.Should().Contain(ExamMessages.LoadFailed));
+        WaitForSave(1, 1);
+        await cut.InvokeAsync(() => second.SetResult(SaveAnswerOutcome.InvalidOption));
+
+        // The view is gone, so the failed save has nothing to revert and must not throw.
+        await FluentActions.Awaiting(() => queued).Should().NotThrowAsync();
+        Renderer.UnhandledException.IsCompleted.Should().BeFalse();
+        cut.Find("[data-testid=load-error]").TextContent.Should().Contain(ExamMessages.LoadFailed);
+        cut.FindAll("[data-testid=save-error]").Should().BeEmpty();
+        cut.Markup.Should().NotContain(Sentinel);
+    }
+
+    [Fact]
+    public async Task S4_1_2_SaveSurvivesDispose()
+    {
+        Started(View(null, null, null));
+        var first = Held(1, 0);
+        var reached = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _sitting.Setup(s => s.SaveAnswerAsync(_attemptId, 1, 1, It.IsAny<CancellationToken>()))
+            .Callback<Guid, int, int?, CancellationToken>((_, _, _, token) => reached.TrySetResult(token))
+            .ReturnsAsync(SaveAnswerOutcome.Saved);
+        var cut = RenderPage();
+
+        Radios(cut)[0].Change(true);
+        WaitForSave(1, 0);
+        Radios(cut)[1].Change(true);
+
+        // Leaving the page must not drop an answer already chosen.
+        await DisposeComponentsAsync();
+        await cut.InvokeAsync(() => first.SetResult(SaveAnswerOutcome.Saved));
+
+        var token = await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        token.IsCancellationRequested.Should().BeFalse();
+    }
+
+    [Fact]
+    public void S4_1_2_GeneratingLinksProgress()
+    {
+        _sitting.Setup(s => s.StartAsync(_mockId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StartAttemptResult(StartAttemptStatus.StillGenerating, null, null));
+
+        var cut = RenderPage();
+
+        cut.Find("[data-testid=progress-link]").GetAttribute("href").Should().Be($"mocks/new?mock={_mockId}");
+        cut.Find("[data-testid=new-mock-link]").GetAttribute("href").Should().Be("mocks/new");
+    }
+
     private IRenderedComponent<Sitting> RenderPage() => Render<Sitting>(p => p.Add(s => s.MockId, _mockId));
 
     private void Started(AttemptView view)
@@ -398,6 +578,20 @@ public sealed class SittingPageTests : BunitContext
         _sitting.Setup(s => s.StartAsync(_mockId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StartAttemptResult(StartAttemptStatus.Started, _attemptId, null));
         _sitting.Setup(s => s.GetAsync(_attemptId, It.IsAny<CancellationToken>())).ReturnsAsync(view);
+    }
+
+    /// <summary>Waits for a save that starts off the render path, which a render-driven WaitForAssertion can miss.</summary>
+    private void WaitForSave(int number, int option) =>
+        SpinWait.SpinUntil(() => _sitting.Invocations.Any(i => i.Method.Name == nameof(IExamSitting.SaveAnswerAsync)
+                && (int)i.Arguments[1] == number && (int?)i.Arguments[2] == option), TimeSpan.FromSeconds(5))
+            .Should().BeTrue($"question {number} option {option} should be saved");
+
+    /// <summary>A save of this answer that stays pending until the test completes it.</summary>
+    private TaskCompletionSource<SaveAnswerOutcome> Held(int number, int option)
+    {
+        var pending = new TaskCompletionSource<SaveAnswerOutcome>();
+        _sitting.Setup(s => s.SaveAnswerAsync(_attemptId, number, option, It.IsAny<CancellationToken>())).Returns(pending.Task);
+        return pending;
     }
 
     private void Saves(SaveAnswerOutcome outcome) =>

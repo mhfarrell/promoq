@@ -15,8 +15,15 @@
 {
     <section aria-labelledby="section-heading" data-testid="refused">
         <p class="mb-3" data-testid="refusal">@_refusal</p>
-        <a href="mocks/new" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
-           data-testid="new-mock-link">Set up a new mock</a>
+        <div class="flex flex-wrap gap-x-4 gap-y-2">
+            @if (_refusalStatus == StartAttemptStatus.StillGenerating)
+            {
+                <a href="@($"mocks/new?mock={MockId}")" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+                   data-testid="progress-link">See its progress</a>
+            }
+            <a href="mocks/new" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+               data-testid="new-mock-link">Set up a new mock</a>
+        </div>
     </section>
 }
 else if (_loadError is not null)
@@ -63,7 +70,7 @@ else
     var selected = Selected(number);
 
     <section aria-labelledby="section-heading" data-testid="sitting">
-        <fieldset @key="number" class="m-0 min-w-0 border-0 p-0" disabled="@_submitting" data-testid="question">
+        <fieldset @key="number" class="m-0 min-w-0 border-0 p-0" disabled="@(_submitting || !RendererInfo.IsInteractive)" data-testid="question">
             <legend class="mb-3 whitespace-pre-line break-words p-0 font-semibold" data-testid="stem">@question.Stem</legend>
             <div class="flex flex-col gap-2">
                 @for (var i = 0; i < question.Options.Count; i++)
