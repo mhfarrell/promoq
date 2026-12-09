@@ -21,14 +21,15 @@ const BLOCKED_PATHS = [
 const RULES = [
   ['Anthropic API key', /sk-ant-[A-Za-z0-9_-]{20,}/],
   // Voyage AI doesn't publish its key format; keys seen in the wild start pa-. The setting-name rule below is the backstop.
-  ['Voyage AI API key', /\bpa-[A-Za-z0-9_-]{30,}/],
-  ['Voyage AI key setting', /voyage[A-Za-z0-9_]*?(api[_-]?)?key["']?\s*[:=]\s*["']?(?![$<{]|your|changeme|example|placeholder)[^\s"',;#]{8,}/i],
+  ['Voyage AI API key', /\bpa-(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{30,}/],
+  // A value, not code: needs a digit, and stops at . [ ( so `voyageKey = config["Voyage:ApiKey"]` and `options.Value.ApiKey` pass.
+  ['Voyage AI key setting', /voyage[A-Za-z0-9_]*?(api[_-]?)?key["']?\s*[:=]\s*["']?(?![$<{]|your|changeme|example|placeholder)(?=[^\s"',;#.[(]*\d)[^\s"',;#.[(]{8,}/i],
   ['Hugging Face token', /\bhf_[A-Za-z0-9]{30,}/],
   ['GitLab token', /\bglpat-[A-Za-z0-9_-]{20,}/],
   ['npm token', /\bnpm_[A-Za-z0-9]{36}\b/],
   ['SendGrid API key', /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/],
   ['Azure shared access key', /SharedAccessKey=[A-Za-z0-9+/=]{30,}/],
-  ['Bearer token', /\bBearer\s+(?![$<{]|your|example|token\b)[A-Za-z0-9._~+/-]{20,}/],
+  ['Bearer token', /\bBearer\s+(?![$<{]|[Yy][Oo][Uu][Rr]|[Ee][Xx][Aa][Mm][Pp][Ll][Ee]|[Tt][Oo][Kk][Ee][Nn]\b)[A-Za-z0-9._~+/-]{20,}/],
   ['OpenAI-style API key', /\bsk-(?!ant-)(proj-)?[A-Za-z0-9_-]{20,}/],
   ['GitHub token', /\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})/],
   ['AWS access key', /\b(AKIA|ASIA)[A-Z0-9]{16}\b/],
@@ -54,18 +55,20 @@ const RULES = [
 // Generic catch-all for unknown key formats: a long, random-looking value (mixed case and digits, high entropy).
 // Hex strings (hashes, GUIDs), package integrity hashes, data URIs and lock files are skipped as known noise.
 const GENERIC_SKIP_FILES = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|packages\.lock\.json)$|\.(svg|map|min\.js|min\.css)$/i;
-const GENERIC_SKIP_LINE = /\b(sha(1|256|384|512)-|integrity|base64,)/i;
+// Only the hash or data itself is removed before tokenising, so a secret elsewhere on the same line is still checked.
+const GENERIC_STRIP = /\bsha(1|256|384|512)-\S+|base64,\S+/gi;
 const entropy = (s) => {
   const counts = {};
   for (const c of s) counts[c] = (counts[c] || 0) + 1;
   return Object.values(counts).reduce((h, n) => h - (n / s.length) * Math.log2(n / s.length), 0);
 };
 const highEntropy = (text) => {
-  if (GENERIC_SKIP_LINE.test(text)) return null;
-  for (const [tok] of text.matchAll(/[A-Za-z0-9+/_=-]{32,256}/g)) {
+  for (const [tok] of text.replace(GENERIC_STRIP, ' ').matchAll(/[A-Za-z0-9+/_=-]{32,256}/g)) {
     if (/^[0-9a-f-]+$/i.test(tok)) continue;
-    if (!/[a-z]/.test(tok) || !/[A-Z]/.test(tok) || (tok.match(/\d/g) || []).length < 3) continue;
-    if ((tok.match(/[A-Z][a-z]{3,}/g) || []).length >= 3) continue; // CamelCase identifiers, migration names
+    if (!/[a-z]/.test(tok) || !/[A-Z]/.test(tok) || !/\d/.test(tok)) continue;
+    // CamelCase identifiers and migration names: skip only when words make up at least half the value,
+    // because random keys contain short word-like runs by chance.
+    if ((tok.match(/[A-Z][a-z]{3,}/g) || []).join('').length >= tok.length * 0.5) continue;
     if (tok.includes('/') && /\/[A-Za-z][a-z]+\//.test(tok)) continue; // file paths and URL paths
     if (entropy(tok) >= 4.3) return tok;
   }

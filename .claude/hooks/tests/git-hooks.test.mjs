@@ -66,6 +66,8 @@ const fake = {
   pw: 'Super' + 'SecretPassw0rd',
   voyage: 'pa' + '-' + 'Zq8' + 'r2LmX5vT9wK3nB7cY1pD4fH6jG0sAeQ',
   random: 'q8Zr2LmX5vT9' + 'wK3nB7cY1pD4fH6jG0sA',
+  // 64 characters with word-like runs (Vbnm, Hdsc, Yjeu), as random keys often have.
+  long: 'Q7rTzkp2Vbnm9XwLqa4' + 'HdscF8gYjeu1MoiNv5K' + 'trZp3BwxlE6cUhaq0Sd' + 'fgR2nmT',
 };
 
 test('secret scan: catches real-looking secrets in the formats this repo uses', () => {
@@ -98,6 +100,9 @@ test('secret scan: catches more vendor formats, Voyage AI and unknown random key
     'SG' + '.' + 'e'.repeat(22) + '.' + 'f'.repeat(43),
     'Authorization: Bear' + 'er abcdefghijklmnopqrstuvwxyz0123456789',
     `const k = "${fake.random}";`,
+    'SharedAccess' + 'Key=' + 'k'.repeat(40),
+    `const k2 = "${fake.random}"; // integrity check`,
+    `const k3 = "${fake.long}";`,
   ];
   writeFileSync(join(repo, 'leak2.txt'), lines.join('\n') + '\n');
   execFileSync('git', ['add', 'leak2.txt'], { cwd: repo });
@@ -112,6 +117,12 @@ test('secret scan: generic rules leave hashes, paths and identifiers alone', () 
     'VOYAGE' + '_API_KEY=',
     'VOYAGE' + '_MODEL=voyage-4',
     'Voyage' + 'ApiKey = config["Embedding:ApiKey"];',
+    'var voyage' + 'ApiKey = configuration["Voyage:ApiKey"];',
+    '_voyage' + 'ApiKey = voyageApiKey;',
+    'var voyage' + 'Key = options.Value.ApiKey;',
+    'string _voyage' + 'Key = settings.VoyageKey;',
+    'Authorization: Bear' + 'er YOUR_VOYAGE_API_KEY_HERE_PLEASE',
+    '<a href="/docs/pa-' + 'getting-started-with-voyage-embeddings">',
     'Authorization: Bear' + 'er <your-token>',
     'request.Headers.Add("Authorization", $"Bear' + 'er {apiKey}");',
     'migrationBuilder: 20261209120000_AddPassageEmbeddingsAndQuestionSources2',
