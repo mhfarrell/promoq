@@ -14,8 +14,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<Document>(document =>
         {
-            document.Property(d => d.Name).HasMaxLength(255);
+            document.Property(d => d.Name).HasMaxLength(Document.NameMaxLength);
             document.Property(d => d.Status).HasConversion<string>().HasMaxLength(20);
+            document.Property(d => d.FailureReason).HasMaxLength(Document.FailureReasonMaxLength);
         });
 
         modelBuilder.Entity<Passage>(passage =>

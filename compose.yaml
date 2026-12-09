@@ -19,6 +19,8 @@ services:
       Embedding__ApiKey: ${VOYAGE_API_KEY:-}
       Embedding__Model: ${VOYAGE_MODEL:-voyage-4}
       Embedding__Dimensions: ${EMBEDDING_DIMENSIONS:-1024}
+      Embedding__RequestsPerMinute: ${VOYAGE_REQUESTS_PER_MINUTE:-2000}
+      Embedding__TokensPerMinute: ${VOYAGE_TOKENS_PER_MINUTE:-8000000}
     depends_on:
       db:
         condition: service_healthy

@@ -1,6 +1,6 @@
 namespace ProMoq.Web.Ai;
 
-/// <summary>Turns text into vectors for semantic search (D1, D5). Implementations: Fake now, Voyage AI in E2.</summary>
+/// <summary>Turns text into vectors for semantic search (D1, D5). Implementations: Fake and Voyage AI.</summary>
 public interface IEmbeddingProvider
 {
     /// <summary>Returns one vector per input text, in the same order, each <c>Embedding:Dimensions</c> long.</summary>
