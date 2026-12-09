@@ -14,7 +14,7 @@ Read this first in a new session, then `docs/spec/BACKLOG.md` for the stories an
   - the CI .NET build and test job (S6.2.5)
   - the Playwright end-to-end test (S6.2.3)
   - the AI evaluation suite (S6.2.4)
-- **Tests:** 482 unit and 117 integration tests pass locally. CI runs only `secret-scan` and `hook-tests`.
+- **Tests:** 482 unit and 117 integration tests pass locally (as of `5e02ee8`). CI runs only `secret-scan` and `hook-tests`.
 
 ## Real-provider check (9 Dec 2026, evening)
 A live run with real keys on a separate Compose project, `docker compose -p promoq-real`, on port 8091:
@@ -30,7 +30,7 @@ A live run with real keys on a separate Compose project, `docker compose -p prom
 
 ## Worth fixing, roughly in priority order
 1. **Large uploads fail on a Voyage account without a payment method.**
-   - **What happened:** Harrison's (4,273 pages) failed on 8091 with "Embedding failed, so no passages were kept". Voyage answered 429, because without a payment method its limits are 3 requests and 10K tokens a minute. Our pacing defaults to tier 1 (2,000 requests and 8M tokens a minute), so batches burst, 6 retries ran out, and the whole document was discarded.
+   - **What happened:** Harrison's (4,273 pages) failed on 8091 with "Embedding failed, so no passages were kept". Voyage answered 429, because without a payment method its limits are 3 requests and 10K tokens a minute. Our pacing defaults to tier 1 (2,000 requests and 8M tokens a minute), so batches burst, 6 attempts ran out, and the whole document was discarded.
    - **Fixes:**
      - (a) Matt: add a payment method at dashboard.voyageai.com, or set `VOYAGE_REQUESTS_PER_MINUTE=3` and `VOYAGE_TOKENS_PER_MINUTE=10000`. At 10K tokens a minute a whole textbook would take many hours.
      - (b) Code: on a 429, keep the pages already embedded and pause or resume, instead of failing the document. Show a plain reason such as "the embedding service is rate-limiting this account", not the generic text.
@@ -49,7 +49,7 @@ A live run with real keys on a separate Compose project, `docker compose -p prom
    - the generating view
    - the results list as a table
    - the review page's ✔/✘ as Fluent badges
-   Check at 360px in the same pass (that closes the deferred F4). Give it to `ui-developer`, one page group per agent.
+   Check at 360px in the same pass (that closes the 360px follow-up in `BACKLOG.md` under E6, finding F4 of the E5 review). Give it to `ui-developer`, one page group per agent.
 5. **E5 review follow-ups, already in `BACKLOG.md` under E6:** focus after "Try again", the prerender double load, the 360px check, and returning from a source losing your place in the review. The last one matters most for the demo.
 6. **A weak citation seen in the live run.** Q1 and Q3 both cited the same page-10 passage, which may not support Q3 (the long thoracic nerve's roots). The citation-validity check in the AI eval suite (S6.2.4) is meant to catch this. Also, the excerpt is the first 160 characters of a passage, which often isn't the cited fact (a contrarian hunch from PR #19).
 7. **E6 as planned:** demo data (S6.1.1), the CI .NET job (update CLAUDE.md's Delivery row when it lands), the Playwright end-to-end test, the AI eval suite (results to `docs/evidence/`), and a `/learn` pass at the end.
