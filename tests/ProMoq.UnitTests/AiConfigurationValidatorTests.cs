@@ -107,12 +107,37 @@ public class AiConfigurationValidatorTests
         error.Should().Contain("LLM_PROVIDER").And.Contain("not available yet").And.NotContain(SampleKey);
     }
 
-    [Fact]
-    public void S1_2_1_Config_Given_Voyage_with_a_key_then_it_fails_as_not_available_yet_and_never_echoes_the_key()
+    [Theory]
+    [InlineData("Voyage")]
+    [InlineData(" voyage ")]
+    public void Given_Voyage_with_a_key_then_the_configuration_is_valid(string provider)
     {
-        var error = Errors(embedding: new EmbeddingOptions { Provider = "Voyage", ApiKey = SampleKey }).Should().ContainSingle().Subject;
+        Errors(embedding: new EmbeddingOptions { Provider = provider, ApiKey = SampleKey }).Should().BeEmpty();
+    }
 
-        error.Should().Contain("EMBEDDING_PROVIDER").And.Contain("not available yet").And.NotContain(SampleKey);
+    [Theory]
+    [InlineData(0, 1, 1, 1, 1)]
+    [InlineData(1001, 1, 1, 1, 1)]
+    [InlineData(100, 0, 1, 1, 1)]
+    [InlineData(100, 1, 0, 1, 1)]
+    [InlineData(100, 1, 1, 0, 1)]
+    [InlineData(100, 1, 1, 320_001, 1)]
+    [InlineData(100, 1, 1, 1, 0)]
+    public void Given_Voyage_with_unusable_limits_then_it_is_an_error(
+        int maxTexts, int requestsPerMinute, int tokensPerMinute, int maxTokens, int timeoutSeconds)
+    {
+        var embedding = new EmbeddingOptions
+        {
+            Provider = "Voyage",
+            ApiKey = SampleKey,
+            MaxTextsPerRequest = maxTexts,
+            RequestsPerMinute = requestsPerMinute,
+            TokensPerMinute = tokensPerMinute,
+            MaxTokensPerRequest = maxTokens,
+            RequestTimeoutSeconds = timeoutSeconds,
+        };
+
+        Errors(embedding: embedding).Should().ContainSingle().Which.Should().StartWith("Embedding:").And.NotContain(SampleKey);
     }
 
     [Fact]

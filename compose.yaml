@@ -8,7 +8,7 @@ services:
       context: .
       dockerfile: deploy/docker/Dockerfile
     ports:
-      - "${WEB_PORT:-8080}:8080"
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"   # loopback only: reachable from this machine, not the network
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ConnectionStrings__Default: Host=db;Port=5432;Database=promoq;Username=promoq;Password=${POSTGRES_PASSWORD:-promoq-local-only}
@@ -19,6 +19,8 @@ services:
       Embedding__ApiKey: ${VOYAGE_API_KEY:-}
       Embedding__Model: ${VOYAGE_MODEL:-voyage-4}
       Embedding__Dimensions: ${EMBEDDING_DIMENSIONS:-1024}
+      Embedding__RequestsPerMinute: ${VOYAGE_REQUESTS_PER_MINUTE:-2000}
+      Embedding__TokensPerMinute: ${VOYAGE_TOKENS_PER_MINUTE:-8000000}
     depends_on:
       db:
         condition: service_healthy

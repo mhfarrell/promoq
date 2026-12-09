@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using ProMoq.Web.Data;
 
@@ -18,25 +19,52 @@ public static partial class AiServiceCollectionExtensions
         services.AddOptions<LlmOptions>().Bind(configuration.GetSection(LlmOptions.SectionName));
         services.AddOptions<EmbeddingOptions>().Bind(configuration.GetSection(EmbeddingOptions.SectionName));
 
-        // Real clients arrive in E2 (Voyage) and E3 (Claude). Until then anything but Fake throws: never a silent fallback.
+        // The Claude client arrives in E3. Until then anything but Fake throws: never a silent fallback.
         services.AddSingleton<IQuestionGenerator>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<LlmOptions>>().Value;
             return AiProviderNames.Is(options.Provider, AiProviderNames.Fake)
                 ? new FakeQuestionGenerator()
-                : throw NotAvailable("LLM_PROVIDER");
+                : throw NotAvailable("LLM_PROVIDER", AiProviderNames.Fake);
         });
 
-        services.AddSingleton<IEmbeddingProvider>(sp =>
+        AddVoyage(services);
+
+        // Transient: the Voyage client is a typed HttpClient, which must not be captured by a singleton. Its rate
+        // limit state lives in the singleton VoyageRequestPacer.
+        services.AddTransient<IEmbeddingProvider>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<EmbeddingOptions>>();
-            return AiProviderNames.Is(options.Value.Provider, AiProviderNames.Fake)
-                ? new FakeEmbeddingProvider(options)
-                : throw NotAvailable("EMBEDDING_PROVIDER");
+            if (AiProviderNames.Is(options.Value.Provider, AiProviderNames.Fake))
+            {
+                return new FakeEmbeddingProvider(options);
+            }
+
+            return AiProviderNames.Is(options.Value.Provider, AiProviderNames.Voyage)
+                ? sp.GetRequiredService<VoyageEmbeddingProvider>()
+                : throw NotAvailable("EMBEDDING_PROVIDER", $"{AiProviderNames.Fake} or {AiProviderNames.Voyage}");
         });
 
         return services;
     }
+
+    private static void AddVoyage(IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<VoyageRequestPacer>();
+        services.AddHttpClient<VoyageEmbeddingProvider>((sp, client) =>
+            {
+                var options = sp.GetRequiredService<IOptions<EmbeddingOptions>>().Value;
+                client.BaseAddress = new Uri(VoyageEmbeddingProvider.BaseAddress);
+                client.Timeout = TimeSpan.FromSeconds(Math.Max(1, options.RequestTimeoutSeconds));
+                client.MaxResponseContentBufferSize = MaxVoyageResponseBytes;
+            })
+            // The key travels in the Authorization header: keep every header value out of the HttpClient logs.
+            .RedactLoggedHeaders(_ => true);
+    }
+
+    // 1,000 texts x 2,048 floats as JSON is about 25 MB; anything far beyond that isn't a real answer.
+    private const long MaxVoyageResponseBytes = 64L * 1024 * 1024;
 
     /// <summary>
     /// Runs before migrations, so a bad configuration stops the app before it touches the database. Throws
@@ -77,7 +105,7 @@ public static partial class AiServiceCollectionExtensions
     private static partial void LogInvalidConfiguration(ILogger logger, string errors);
 
     // The configured value is never echoed: it may hold a key pasted into the wrong variable.
-    private static AiConfigurationException NotAvailable(string variable) =>
-        new($"{variable} names a provider that has no implementation yet; only {AiProviderNames.Fake} is available. " +
+    private static AiConfigurationException NotAvailable(string variable, string available) =>
+        new($"{variable} names a provider this app doesn't have; use {available}. " +
             "Startup validation should have stopped the app before this point.");
 }

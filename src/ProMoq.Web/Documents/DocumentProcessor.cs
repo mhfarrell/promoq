@@ -1,0 +1,212 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Pgvector;
+using ProMoq.Web.Ai;
+using ProMoq.Web.Data;
+
+namespace ProMoq.Web.Documents;
+
+/// <summary>The embedding provider failed twice on the same batch (S2.2.2).</summary>
+public sealed class EmbeddingFailedException(Exception innerException)
+    : Exception("Embedding failed after one retry.", innerException);
+
+/// <summary>
+/// Processes one uploaded PDF (S2.2.1, S2.2.2): open it, check the page limit, then work through it in page batches:
+/// extract, clean, chunk, embed, and save each batch's passages together with their vectors, so no passage is ever
+/// stored without one. Never holds more than one batch in memory. Any failure leaves the document Failed with a
+/// plain reason and none of its passages. The temp file is always deleted.
+/// </summary>
+public sealed partial class DocumentProcessor(
+    IDbContextFactory<AppDbContext> dbFactory,
+    IEmbeddingProvider embedder,
+    IOptions<DocumentOptions> options,
+    ILogger<DocumentProcessor> logger)
+{
+    private readonly DocumentOptions _options = options.Value;
+
+    public async Task ProcessAsync(DocumentJob job, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var id = job.DocumentId;
+        try
+        {
+            await UpdateAsync(id, DocumentStatus.Processing, cancellationToken);
+            await ExtractAndEmbedAsync(job, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Shutting down. The document stays Processing; startup recovery marks it Failed and removes its passages.
+            LogInterrupted(logger, id);
+            throw;
+        }
+        catch (UnreadablePdfException ex)
+        {
+            LogUnreadable(logger, ex.InnerException, id);
+            await FailAsync(id, ex.Reason);
+        }
+        catch (EmbeddingFailedException ex)
+        {
+            LogEmbeddingFailed(logger, ex.InnerException, id);
+            await FailAsync(id, DocumentMessages.EmbeddingFailed);
+        }
+        catch (Exception ex)
+        {
+            LogUnexpected(logger, ex, id);
+            await FailAsync(id, DocumentMessages.Unexpected);
+        }
+        finally
+        {
+            if (!UploadReceiver.TryDelete(job.FilePath))
+            {
+                LogTempFileNotDeleted(logger, id);
+            }
+        }
+    }
+
+    private async Task ExtractAndEmbedAsync(DocumentJob job, CancellationToken cancellationToken)
+    {
+        var id = job.DocumentId;
+        using var pdf = PdfTextReader.Open(job.FilePath);
+
+        // Checked on open, before any page is extracted.
+        if (pdf.PageCount > _options.MaxPages)
+        {
+            await FailAsync(id, DocumentMessages.TooManyPages(pdf.PageCount, _options.MaxPages), pdf.PageCount);
+            return;
+        }
+
+        await using (var db = await dbFactory.CreateDbContextAsync(cancellationToken))
+        {
+            await db.Documents.Where(d => d.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.PageCount, pdf.PageCount), cancellationToken);
+        }
+
+        var passageCount = 0;
+        for (var first = 1; first <= pdf.PageCount; first += _options.PagesPerBatch)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var last = Math.Min(first + _options.PagesPerBatch - 1, pdf.PageCount);
+
+            var batch = new List<PassageDraft>();
+            for (var page = first; page <= last; page++)
+            {
+                var passages = PassageChunker.Split(TextCleaner.Clean(pdf.ReadPage(page)));
+                for (var position = 0; position < passages.Count; position++)
+                {
+                    batch.Add(new PassageDraft(page, position, passages[position]));
+                }
+            }
+
+            var vectors = batch.Count == 0
+                ? []
+                : await EmbedWithRetryAsync(id, batch.ConvertAll(p => p.Text), cancellationToken);
+            await SaveBatchAsync(id, batch, vectors, pagesProcessed: last, cancellationToken);
+            passageCount += batch.Count;
+        }
+
+        if (passageCount == 0)
+        {
+            await FailAsync(id, DocumentMessages.NoText);
+            return;
+        }
+
+        await UpdateAsync(id, DocumentStatus.Ready, cancellationToken);
+        LogReady(logger, id, pdf.PageCount, passageCount);
+    }
+
+    /// <summary>One call, and one retry if it fails (S2.2.2); the vectors are checked, since provider output is untrusted.</summary>
+    private async Task<IReadOnlyList<float[]>> EmbedWithRetryAsync(
+        Guid id, IReadOnlyList<string> texts, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var vectors = await embedder.EmbedAsync(texts, EmbeddingInputType.Document, cancellationToken);
+                EmbeddingChecks.EnsureValid(vectors, texts.Count, PassageModel.EmbeddingDimensions);
+                return vectors;
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                // An HttpClient timeout is an OperationCanceledException too; it's a failure, not a shutdown.
+                if (attempt >= 2)
+                {
+                    throw new EmbeddingFailedException(ex);
+                }
+
+                LogEmbeddingRetry(logger, ex, id);
+            }
+        }
+    }
+
+    /// <summary>The batch's passages, their vectors and the progress counter, in one SaveChanges (one transaction).</summary>
+    private async Task SaveBatchAsync(
+        Guid id, List<PassageDraft> batch, IReadOnlyList<float[]> vectors, int pagesProcessed, CancellationToken cancellationToken)
+    {
+        // A fresh context per batch, so the change tracker never holds more than one batch of vectors.
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var document = await db.Documents.SingleAsync(d => d.Id == id, cancellationToken);
+        document.PagesProcessed = pagesProcessed;
+        for (var i = 0; i < batch.Count; i++)
+        {
+            db.Passages.Add(new Passage
+            {
+                DocumentId = id,
+                PageNumber = batch[i].PageNumber,
+                Position = batch[i].Position,
+                Text = batch[i].Text,
+                Embedding = new Vector(vectors[i]),
+            });
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task UpdateAsync(Guid id, DocumentStatus status, CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        await db.Documents.Where(d => d.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Status, status), cancellationToken);
+    }
+
+    /// <summary>
+    /// Marks the document Failed and deletes every passage it has, in one transaction, so a failed document is never
+    /// half-embedded. Not cancellable: it runs after the work has already stopped.
+    /// </summary>
+    private async Task FailAsync(Guid id, string reason, int? pageCount = null)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(CancellationToken.None);
+        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+        await db.Passages.Where(p => p.DocumentId == id).ExecuteDeleteAsync(CancellationToken.None);
+        await db.Documents.Where(d => d.Id == id).ExecuteUpdateAsync(
+            s => s.SetProperty(d => d.Status, DocumentStatus.Failed)
+                .SetProperty(d => d.FailureReason, reason)
+                .SetProperty(d => d.PageCount, d => pageCount ?? d.PageCount),
+            CancellationToken.None);
+        await transaction.CommitAsync(CancellationToken.None);
+    }
+
+    private sealed record PassageDraft(int PageNumber, int Position, string Text);
+
+    // Log document IDs only: never names or text, which are user content.
+    [LoggerMessage(EventId = 2001, Level = LogLevel.Information, Message = "Document {DocumentId} is ready: {PageCount} pages, {PassageCount} passages")]
+    private static partial void LogReady(ILogger logger, Guid documentId, int pageCount, int passageCount);
+
+    [LoggerMessage(EventId = 2002, Level = LogLevel.Information, Message = "Document {DocumentId} can't be read as a PDF")]
+    private static partial void LogUnreadable(ILogger logger, Exception? exception, Guid documentId);
+
+    [LoggerMessage(EventId = 2003, Level = LogLevel.Warning, Message = "Embedding a batch of document {DocumentId} failed; retrying once")]
+    private static partial void LogEmbeddingRetry(ILogger logger, Exception exception, Guid documentId);
+
+    [LoggerMessage(EventId = 2004, Level = LogLevel.Error, Message = "Embedding document {DocumentId} failed after one retry; its passages were removed")]
+    private static partial void LogEmbeddingFailed(ILogger logger, Exception? exception, Guid documentId);
+
+    [LoggerMessage(EventId = 2005, Level = LogLevel.Error, Message = "Processing document {DocumentId} failed unexpectedly")]
+    private static partial void LogUnexpected(ILogger logger, Exception exception, Guid documentId);
+
+    [LoggerMessage(EventId = 2006, Level = LogLevel.Warning, Message = "Processing document {DocumentId} was interrupted by shutdown")]
+    private static partial void LogInterrupted(ILogger logger, Guid documentId);
+
+    [LoggerMessage(EventId = 2007, Level = LogLevel.Warning, Message = "The temp file of document {DocumentId} couldn't be deleted; startup will remove it")]
+    private static partial void LogTempFileNotDeleted(ILogger logger, Guid documentId);
+}

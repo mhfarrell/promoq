@@ -11,6 +11,9 @@ public sealed class AiConfigurationException(string message) : InvalidOperationE
 /// <summary>Startup checks for <c>Llm:*</c> and <c>Embedding:*</c>. Pure, so each rule is unit-testable.</summary>
 public static class AiConfigurationValidator
 {
+    /// <summary>Voyage's token cap per request for voyage-4. Other models may need a lower value (voyage-4-large: 120K, unverified); this bound is not model-aware.</summary>
+    private const int VoyageMaxTokensPerRequest = 320_000;
+
     /// <summary>Returns every problem found; empty when the configuration is usable. No message contains a key.</summary>
     /// <param name="llm">The bound <c>Llm</c> section.</param>
     /// <param name="embedding">The bound <c>Embedding</c> section.</param>
@@ -28,7 +31,12 @@ public static class AiConfigurationValidator
 
         CheckProvider(errors, embedding.Provider, embedding.ApiKey,
             providerVariable: "EMBEDDING_PROVIDER", keyVariable: "VOYAGE_API_KEY",
-            realProvider: AiProviderNames.Voyage, arrivesIn: "E2 (study material)");
+            realProvider: AiProviderNames.Voyage, arrivesIn: null);
+
+        if (AiProviderNames.Is(embedding.Provider, AiProviderNames.Voyage))
+        {
+            CheckVoyageLimits(errors, embedding);
+        }
 
         if (embedding.Dimensions != modelEmbeddingDimensions)
         {
@@ -41,9 +49,28 @@ public static class AiConfigurationValidator
         return errors;
     }
 
+    private static void CheckVoyageLimits(List<string> errors, EmbeddingOptions embedding)
+    {
+        if (embedding.MaxTextsPerRequest is < 1 or > EmbeddingOptions.VoyageMaxTextsPerRequest)
+        {
+            errors.Add($"Embedding:MaxTextsPerRequest must be between 1 and {EmbeddingOptions.VoyageMaxTextsPerRequest} (Voyage's limit).");
+        }
+
+        if (embedding.MaxTokensPerRequest is < 1 or > VoyageMaxTokensPerRequest)
+        {
+            errors.Add($"Embedding:MaxTokensPerRequest must be between 1 and {VoyageMaxTokensPerRequest} (Voyage's limit for voyage-4; other models, such as voyage-4-large, may need a lower value).");
+        }
+
+        if (embedding.RequestsPerMinute < 1 || embedding.TokensPerMinute < 1 || embedding.RequestTimeoutSeconds < 1)
+        {
+            errors.Add("Embedding:RequestsPerMinute, TokensPerMinute and RequestTimeoutSeconds must be at least 1.");
+        }
+    }
+
+    /// <param name="arrivesIn">The epic that brings the real client, or null when it exists.</param>
     private static void CheckProvider(
         List<string> errors, string? provider, string? apiKey,
-        string providerVariable, string keyVariable, string realProvider, string arrivesIn)
+        string providerVariable, string keyVariable, string realProvider, string? arrivesIn)
     {
         if (AiProviderNames.Is(provider, AiProviderNames.Fake))
         {
@@ -64,6 +91,11 @@ public static class AiConfigurationValidator
                 $"{providerVariable} is {realProvider} but {keyVariable} is empty. " +
                 $"Set {keyVariable} in .env, or set {providerVariable}={AiProviderNames.Fake}.");
             return;
+        }
+
+        if (arrivesIn is null)
+        {
+            return; // Implemented, with a key.
         }
 
         // Never fall back to Fake silently: a real provider that was asked for must be the one that runs.

@@ -4,11 +4,15 @@ namespace ProMoq.Web.Data;
 
 public static class DatabaseExtensions
 {
-    /// <summary>Registers <see cref="AppDbContext"/> on PostgreSQL with pgvector, using <c>ConnectionStrings:Default</c>.</summary>
+    /// <summary>
+    /// Registers <see cref="AppDbContext"/> on PostgreSQL with pgvector, using <c>ConnectionStrings:Default</c>: an
+    /// <see cref="IDbContextFactory{TContext}"/> for long-lived callers (Blazor circuits, background work), and the
+    /// context itself as a scoped service.
+    /// </summary>
     public static IServiceCollection AddAppDatabase(this IServiceCollection services)
     {
         // Resolved from IConfiguration when the context is first built, so test hosts can override it.
-        services.AddDbContext<AppDbContext>((sp, options) =>
+        services.AddDbContextFactory<AppDbContext>((sp, options) =>
         {
             var connectionString = sp.GetRequiredService<IConfiguration>().GetConnectionString("Default")
                 ?? throw new InvalidOperationException("Missing connection string: set ConnectionStrings__Default.");
