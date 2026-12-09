@@ -96,3 +96,7 @@ Tokens only, from Claude Code's subagent totals.
 | Re-check pass 3 | team-lead | opus xhigh | (see note) |
 
 Subagent totals as reported by Claude Code. The main session's `/cost` figures (and the team-lead re-check figure) are added by Matt at the end.
+
+## Merge
+- **The merge condition couldn't be met as written.** The team lead required the ubuntu CI test job to pass, but CI (`ci.yml`) has no .NET build or test job: it runs only `secret-scan` and `hook-tests` (plus `deploy-config`). The condition existed to prove the file-release test (F21) on Linux, so it was met directly: the unit suite was run in `mcr.microsoft.com/dotnet/sdk:10.0` on a clean `git archive` of the branch, and 175/175 passed. The fix-round tester had already shown, in a Linux container, that the test fails when the handle leaks.
+- **Out-of-scope finding:** CLAUDE.md lists "build, test" for CI, but no workflow runs `dotnet build` or `dotnet test`. Add a .NET build and test job (with Testcontainers for integration) as a follow-up, probably in E6.
