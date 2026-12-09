@@ -98,6 +98,8 @@ A database table, seeded for medicine, which **grows when users add exams**.
 - the full catalogue seed (2–3 exams first)
 
 ## Open decisions
+Superseded by the BACKLOG.md decisions and "Out of scope" (9 Dec 2026).
+
 1. **Stack:** Python (FastAPI) has the best PDF and RAG libraries. .NET matches the job spec.
 2. **Generation model** that is free to run: local Ollama, Gemini free tier, or bring-your-own-key Claude. **Decide after the spike.**
 3. **Hosting:** generation is a heavy batch job. Run it locally or as a background job, and host the mock-taking app free.

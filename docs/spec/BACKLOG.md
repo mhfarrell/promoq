@@ -55,6 +55,8 @@ New mock (N questions) ─► pick N random seed passages across all docs    │
 | `VOYAGE_API_KEY` | Voyage AI API key | empty |
 | `VOYAGE_MODEL` | Voyage model | `voyage-4` |
 | `EMBEDDING_DIMENSIONS` | Vector size. Fixed by the database migration: the app refuses to start if this differs from the vector size declared in the EF model (and its migration) | `1024` |
+| `VOYAGE_REQUESTS_PER_MINUTE` | Voyage request pacing | `2000` |
+| `VOYAGE_TOKENS_PER_MINUTE` | Voyage token pacing | `8000000` |
 
 With both providers on `Fake`, the app runs end to end with no keys and no cost, which is what the tests and CI use.
 
