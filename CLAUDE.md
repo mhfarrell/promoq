@@ -88,9 +88,11 @@ Delegate by area; keep briefs short and ask for short reports. Never route work 
 - Reviewers are fresh agents (never `fork`). Brief them only with the target, the diff command, a neutral one-line purpose taken from the PR or commit message, and the findings format. Don't include the author's reasoning, design rationale or what was already checked.
 - The author reports findings verbatim and doesn't dismiss them. Disagreements go to a fresh `senior-contrarian` or to Matt.
 - **Review cycles are capped** (Matt, 9 Dec 2026). A fix to review findings gets **one** re-check by a fresh reviewer, not the author's own tests. Why: on PRs #4 and #5 three rounds each produced shrinking findings (medium, then low, then wording); on larger PRs that becomes excessive.
-  - **Scope:** the re-check covers the fix commits. The reviewer may read surrounding code to see whether a fix broke something nearby, but reports only on the fixes. Either way, it's one round:
-    - **Fixes under about 600 changed lines (Matt, 9 Dec 2026):** run one `specialist-review` per area the fixes touch, in parallel. There are no contrarian or team-lead passes, unless a reviewer reports a critical, high or behaviour-changing medium. Only those findings then go to a fresh `senior-contrarian` and the `team-lead`, in the same round.
-    - **Larger fix sets spanning several areas:** run a `deep-review` limited to the fix commits.
+  - **Scope:** the re-check covers the fix commits. The reviewer may read surrounding code to see whether a fix broke something nearby, but reports only on the fixes. In every case it's one round:
+    - **Fixes under about 600 changed lines (Matt, 9 Dec 2026):** use one fresh area agent per area the fixes touch (`ui-developer`, `dotnet-developer`, `tester`, `fullstack-developer`), in parallel. Brief each as in `specialist-review` step 3, plus that area's file list.
+      - There are no contrarian or team-lead passes, unless a reviewer reports a critical, high or behaviour-changing medium.
+      - Only those findings then go to a fresh `senior-contrarian` and the `team-lead` (`effort: "xhigh"`), in the same round.
+    - **Fixes of about 600 changed lines or more:** run a `deep-review` limited to the fix commits, whatever the number of areas.
     - **Why:** the E2 and E3 re-checks ran as full deep-reviews (about 5.7M and 7.1M tokens) and found only lows once the team lead had ruled.
   - **Severity is the reviewer's label**, never the author's. If a finding was escalated, or the re-check was a `deep-review`, it's the team lead's final call. Each medium carries the findings format's `Changes behaviour` field; a medium without it counts as `yes`.
   - **Critical, high, or a medium that changes behaviour:** fix it, then ask Matt whether to run another round. An approved extra round is one more single re-check under these same rules. If Matt declines it, the fixed finding no longer blocks the merge; an unfixed one blocks until Matt waives it.
