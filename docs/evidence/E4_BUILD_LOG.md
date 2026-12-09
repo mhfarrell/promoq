@@ -59,6 +59,17 @@ Counts are from local runs: CI has no .NET build or test job until E6.
 | S4.1.3 AC2 compare with the stored option, unanswered wrong, locked | `AttemptMarkerTests`; `ExamSittingTests` submit and lock tests; `SittingPageTests` (S4_1_3_AC2_*) |
 | S4.1.3 AC3 same answers give the same score | `AttemptMarkerTests` marks twice; `ExamSittingTests` resubmit and concurrent submit |
 
+## Compose smoke (after the review fixes, `af9ceb0`, Fake providers)
+- **Upgrade path:** `docker compose -p promoq-e3 up --build` (`WEB_PORT=8090`) on the existing E3 database volume. `AddAttempts` applied at startup on top of the E3 migrations and data. The log line `libgssapi_krb5.so.2` is Npgsql probing for Kerberos in the Linux image; it existed before E4 and is harmless.
+- **F1a:** the prerendered HTML of `/mocks/{id}` has `<fieldset … disabled>`.
+- **Flow in Chrome:**
+  1. New mock showed "Up to 12 questions possible". Generating 5 went to "5 / 5 ready", and Start mock opened `/mocks/{id}`.
+  2. "Question 1 of 5" showed. Option A was picked, then changed to B; after a reload, B was still selected.
+  3. Submit showed "You have 4 unanswered questions…". "Submit anyway" gave "You scored 1 / 5 (20%)", which is correct: only Q1 was answered, and it was right.
+  4. After a reload the page opened straight into the locked score.
+  5. A first smoke before the fixes (a seeded mock with an HTML-like stem) showed the stem as plain text and scored 0 / 3, as expected.
+- **360 px:** the page was loaded in a same-origin iframe 360 px wide (client width 356 after the scrollbar). `scrollWidth` 356 means no horizontal scroll. The stem wraps to two lines, and the options end at 340 px, which leaves the 16 px gutter. Headless Chrome's `--window-size=360` screenshots looked clipped, but that is because headless lays out at its minimum width, about 500 px, and crops. The same false clipping showed on the unchanged New mock page.
+
 ## Known limits, accepted or carried forward
 - **No resits.** There's one attempt per mock; a resit means generating a new mock.
 - **A lost start race logs an error-level EF line** for the caught unique violation. It's harmless; `INSERT … ON CONFLICT DO NOTHING` would silence it.
