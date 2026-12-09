@@ -132,6 +132,14 @@ public class QuestionValidatorTests
 
 
     [Theory]
+    [InlineData("Both of these")]
+    [InlineData("Both A and B")]
+    [InlineData("A and C only")]
+    [InlineData("Neither A nor B")]
+    [InlineData("Either A or B")]
+    [InlineData("All except B")]
+    [InlineData("A, B, and C")]
+    [InlineData("A and C")]
     [InlineData("All of the above")]
     [InlineData("none of these")]
     [InlineData("Both of the options")]
@@ -141,6 +149,14 @@ public class QuestionValidatorTests
             .Should().Be(QuestionDefect.OrderDependent);
 
     [Theory]
+    [InlineData("The correct answer is B.")]
+    [InlineData("Answer: C.")]
+    [InlineData("The answer is C because the femur is longest.")]
+    [InlineData("B is correct because the femur is longest.")]
+    [InlineData("The answer is A. The femur is longest.")]
+    [InlineData("The correct answer is C (the femur).")]
+    [InlineData("The answer is B - the tibia is shorter.")]
+    [InlineData("Surgery is the last option when rest fails.")]
     [InlineData("Option C is right: the femur is longest.")]
     [InlineData("The answer (A) is the femur.")]
     [InlineData("Choices B and D are shorter bones.")]
@@ -151,10 +167,35 @@ public class QuestionValidatorTests
             .Should().Be(QuestionDefect.OrderDependent);
 
     [Theory]
+    [InlineData("The correct answer is B cells, which make antibodies.")]
+    [InlineData("Raised C-reactive protein marks inflammation.")]
+    [InlineData("A raised D-dimer suggests a clot.")]
+    [InlineData("C. difficile causes colitis after antibiotics.")]
+    [InlineData("Answer: A femoral hernia lies below the inguinal ligament.")]
+    [InlineData("Answer: A 45-year-old man has the classic signs.")]
+    [InlineData("Metformin is the first choice for type 2 diabetes.")]
+    [InlineData("Clindamycin is a second choice in penicillin allergy.")]
+    [InlineData("The answer is vitamin D, which the passage names.")]
     [InlineData("To answer a question like this, compare lengths: the femur is longest.")]
     [InlineData("Vitamin D and calcium matter, but the femur is the longest bone.")]
     [InlineData("The first rib is short; the femur is the longest bone.")]
     public void S3_2_3_AC5_Plain_reason_passes(string explanation) =>
         QuestionValidator.Validate(Valid(explanation: explanation), Retrieved).IsValid
+            .Should().BeTrue();
+
+    [Theory]
+    [InlineData("Hepatitis B and C")]
+    [InlineData("Vitamins A, D, E and K")]
+    [InlineData("Influenza A or B")]
+    [InlineData("Hepatitis B only")]
+    [InlineData("A and B cells")]
+    [InlineData("D&C")]
+    [InlineData("D/C")]
+    [InlineData("DORA")]
+    [InlineData("None")]
+    [InlineData("Both bones")]
+    [InlineData("Neither bone fuses before puberty")]
+    public void S3_2_3_AC5_Plain_option_passes(string option) =>
+        QuestionValidator.Validate(Valid(options: ["Femur", "Tibia", "Humerus", option]), Retrieved).IsValid
             .Should().BeTrue();
 }

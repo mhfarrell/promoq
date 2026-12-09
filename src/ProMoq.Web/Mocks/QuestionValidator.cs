@@ -19,8 +19,8 @@ public enum QuestionDefect
     UnknownCitation,
 
     /// <summary>
-    /// The question depends on option order, which the shuffle (S3.2.3 AC5) changes: an "all/none of the above" option,
-    /// or an explanation naming an option by letter or position.
+    /// The question depends on option order, which the shuffle (S3.2.3 AC5) changes: an "all/none of the above" option, an
+    /// option made of other options' letters ("Both A and B"), or an explanation naming an option by letter or position.
     /// </summary>
     OrderDependent,
 }
@@ -103,7 +103,8 @@ public static partial class QuestionValidator
         }
 
         // The prompt forbids both; this enforces it, because the shuffle would make either one wrong (S3.2.3 AC5).
-        if (Array.Exists(options, o => PositionalOption().IsMatch(o)) || OptionReference().IsMatch(explanation))
+        if (Array.Exists(options, o => PositionalOption().IsMatch(o) || LetterCombination().IsMatch(o))
+            || OptionReference().IsMatch(explanation))
         {
             return Fail(QuestionDefect.OrderDependent);
         }
@@ -126,15 +127,32 @@ public static partial class QuestionValidator
     private static QuestionValidation Fail(QuestionDefect defect) => new(null, defect);
 
     /// <summary>"All of the above", "none of these", "both of the options" and the like.</summary>
-    [GeneratedRegex(@"\b(all|none|both|neither)\s+of\s+the\s+(above|options|answers|choices|these)\b|\b(all|none|neither)\s+of\s+these\b",
+    [GeneratedRegex(@"\b(all|none|both|neither)\s+of\s+the\s+(above|options|answers|choices)\b|\b(all|none|both|neither)\s+of\s+these\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PositionalOption();
 
     /// <summary>
-    /// "Option B", "answer (C)", "choices A and D", "the first option". The letter must be an upper-case A–D, so prose such
-    /// as "answer a question" doesn't match.
+    /// An option that is only other options' letters: "Both A and B", "A and C only", "Neither A nor B", "All except B".
+    /// The whole option must be letters, so "Hepatitis B and C" or "Vitamins A, D, E and K" pass; "&amp;" and "/" aren't
+    /// joiners, so "D&amp;C" passes. A bare "B and C" is rejected on purpose: it's ambiguous in a lettered list.
     /// </summary>
-    [GeneratedRegex(@"\b(?i:options?|answers?|choices?)\s*\(?[A-D]\b|\b(?i:first|second|third|fourth|last)\s+(?i:option|answer|choice)\b",
+    [GeneratedRegex(@"^(?:(?i:both|either|neither|only)\s+)?\(?[A-D]\)?(?:(?:\s*,\s*|,?\s+(?i:and|or|nor)\s+)\(?[A-D]\)?)+(?:\s+(?i:only))?\.?$|^(?i:all|none)\s+(?i:except|but)\s+\(?[A-D]\)?\.?$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex LetterCombination();
+
+    /// <summary>
+    /// An explanation naming an option by letter or position:
+    /// <list type="bullet">
+    /// <item>"Option B", "answer (C)", "choices A and D";</item>
+    /// <item>"the answer is B.", "Answer: C." or "is C because…", where the letter ends its clause, so "the answer is B cells",
+    /// "C-reactive protein" and "C. difficile" pass;</item>
+    /// <item>"B is correct…" at the start;</item>
+    /// <item>"the first option", "the last answer".</item>
+    /// </list>
+    /// Letters must be upper case, so "answer a question" passes. "First choice" is deliberately not matched: "metformin is
+    /// the first choice" is clinical prose (PR #16 re-check C1).
+    /// </summary>
+    [GeneratedRegex(@"\b(?i:options?|answers?|choices?)\s*\(?[A-D]\b|\b(?i:first|second|third|fourth|last)\s+(?i:option|answer)\b|\b(?i:options?|answers?|choices?)(?:\s+(?i:is|was))?\s*:?\s*\(?[A-D]\)?(?=\s*[,;:!?()]|\s+-|\s*$|\.(?:\s+[A-Z]|\s*$)|\s+(?i:because|since|as)\b)|^\(?[A-D]\)?\s+(?i:is|was)\b",
         RegexOptions.CultureInvariant)]
     private static partial Regex OptionReference();
 }
