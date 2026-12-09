@@ -41,8 +41,8 @@ Counts are from local runs: CI has no .NET build or test job until E6.
 | Check | Result |
 |---|---|
 | `dotnet build ProMoq.slnx` (merged) | 0 warnings, 0 errors |
-| Unit tests (merged) | 480/480 pass |
-| Integration tests (merged, Testcontainers) | 117/117 pass |
+| Unit tests (merged) | 480/480 pass; 482/482 after the review fixes (`16ce323`) |
+| Integration tests (merged, Testcontainers) | 117/117 pass, before and after the review fixes (`16ce323`) |
 | No AI (D2) | The strict-mock host test checks the service and the pages:<br>• Before submit, `GetAsync` returns NotSubmitted, and `/results/{id}` shows the not-submitted marker with no explanation.<br>• After submit, `ListAsync` and `GetAsync` return the attempt, `/results/{id}` shows the score and the explanation with no load error, and `/results` links to the attempt.<br>`VerifyNoOtherCalls()` passes on both providers |
 | Compose | `docker compose up --build` on port 8090 (8080 was taken by another project): healthy, `/results` serves 200 |
 | 360px layout | Deferred to E6: a Playwright check at a 360px viewport on `/results` and `/results/{id}`, with a question open and a long unbroken document name |
