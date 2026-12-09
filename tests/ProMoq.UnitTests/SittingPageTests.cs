@@ -583,7 +583,7 @@ public sealed class SittingPageTests : BunitContext
     /// <summary>Waits for a save that starts off the render path, which a render-driven WaitForAssertion can miss.</summary>
     private void WaitForSave(int number, int option) =>
         SpinWait.SpinUntil(() => _sitting.Invocations.Any(i => i.Method.Name == nameof(IExamSitting.SaveAnswerAsync)
-                && (int)i.Arguments[1] == number && (int?)i.Arguments[2] == option), TimeSpan.FromSeconds(5))
+                && i.Arguments[1] is int n && n == number && (int?)i.Arguments[2] == option), TimeSpan.FromSeconds(5))
             .Should().BeTrue($"question {number} option {option} should be saved");
 
     /// <summary>A save of this answer that stays pending until the test completes it.</summary>
