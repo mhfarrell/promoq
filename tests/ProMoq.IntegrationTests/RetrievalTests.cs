@@ -23,7 +23,8 @@ public class RetrievalTests(PostgresAppFactory factory)
     {
         var space = new Space(factory);
         var first = await space.AddDocumentAsync(DocumentStatus.Ready, Vec(1, 0), Vec(0.6f, 0.4f));
-        var second = await space.AddDocumentAsync(DocumentStatus.Ready, Vec(0.1f, 0.9f), Vec(0.9f, 0.1f));
+        // Magnitudes differ on purpose: Euclidean or inner-product ranking would give a different order.
+        var second = await space.AddDocumentAsync(DocumentStatus.Ready, Vec(1, 9), Vec(9, 1));
         var seed = first.Passages[0];
 
         var results = await space.Retriever().FindRelatedAsync(seed, CancellationToken.None);

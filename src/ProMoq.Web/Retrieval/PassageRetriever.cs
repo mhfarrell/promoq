@@ -61,9 +61,7 @@ public sealed class PassageRetriever(
             return [];
         }
 
-        // Deliberate deviation from D1: rank by the seed's stored Document vector rather than re-embedding its text as
-        // a Query. It costs no provider call, works offline with the Fake provider, and compares like with like
-        // (passage against passage), which is what "related passages" means here.
+        // Deliberate deviation from D1: rank by the seed's stored vector rather than re-embedding its text as a Query.
         var seedVector = seed.Embedding;
         var related = await usable
             .Where(p => p.Id != seedPassageId)
