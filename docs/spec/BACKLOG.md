@@ -230,6 +230,12 @@ As a student, I want to jump from a question straight to the passages behind it,
 
 *Note (9 Dec 2026, E2 retrospective):* CI has no .NET build or test job yet. Add one here (build, unit tests, integration tests with Testcontainers), then update the Delivery row in `CLAUDE.md`.
 
+*Follow-ups deferred from the E5 review (PR #19, 9 Dec 2026; all low):*
+- **Retry focus:** after "Try again", move focus to a focusable h1 (`tabindex="-1"`) on `/results`, `/results/{id}` and `/sources/{id}` together.
+- **Prerender double load:** the results, review and source pages load twice on a full page load, and anything expanded collapses. Fix it app-wide if it matters.
+- **360px check:** a Playwright check at a 360px viewport on `/results` and `/results/{id}`, with a question open and a long unbroken document name.
+- **Back from a source:** returning from a source to the review loses your place. Add question anchors and a "Back to question n" link on the source page, built only from a parsed attempt Guid and question number, never from an unvalidated return-URL value.
+
 ### Feature F6.1: Demo data
 
 **S6.1.1: Licensed demo documents that overlap**

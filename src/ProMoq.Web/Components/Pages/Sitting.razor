@@ -54,9 +54,12 @@ else if (_view.Submitted)
         {
             <p class="m-0 text-lg font-semibold" data-testid="score">@ScoreText(score)</p>
         }
-        <p class="mt-2" data-testid="review-note">A detailed review of each question is coming soon.</p>
-        <a href="mocks/new" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
-           data-testid="new-mock-link">Set up a new mock</a>
+        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+            <a href="@ReviewText.ResultHref(_view.AttemptId)" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+               data-testid="results-link">See each question and its sources</a>
+            <a href="mocks/new" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+               data-testid="new-mock-link">Set up a new mock</a>
+        </div>
     </section>
 }
 else if (_view.Questions.Count == 0)
