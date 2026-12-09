@@ -171,6 +171,22 @@ public sealed class LibraryPageTests : BunitContext
     }
 
     [Fact]
+    public async Task TooManyClearsLastBatch()
+    {
+        _library.Setup(l => l.UploadAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UploadResult.Ok(Guid.NewGuid()));
+        var cut = Render<Library>();
+        await Choose(cut, File("a.pdf"), File("b.pdf"));
+        cut.FindAll("[data-testid=upload-row]").Should().HaveCount(2);
+
+        await Choose(cut, Enumerable.Range(1, UploadLimits.MaxFilesPerBatch + 1).Select(i => File($"f{i}.pdf")).ToArray());
+
+        cut.Find("[data-testid=batch-error]").TextContent.Should().Contain("Nothing was uploaded");
+        cut.FindAll("[data-testid=upload-row]").Should().BeEmpty();
+        cut.FindAll("[data-testid=upload-results]").Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task S212_HostileNameIsText()
     {
         _lists.Enqueue([Doc(Hostile, 1, DocumentStatus.Failed, "<img src=x onerror=alert(1)>")]);

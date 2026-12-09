@@ -46,7 +46,9 @@ public sealed partial class Library : IDisposable
 
     private async Task OnFilesChosenAsync(InputFileChangeEventArgs e)
     {
+        // Cleared first so a rejected selection never shows next to the previous batch's results.
         _batchError = null;
+        _uploads.Clear();
         if (e.FileCount > UploadLimits.MaxFilesPerBatch)
         {
             _batchError = $"Choose up to {UploadLimits.MaxFilesPerBatch} files at a time. Nothing was uploaded.";
@@ -64,7 +66,6 @@ public sealed partial class Library : IDisposable
             return;
         }
 
-        _uploads.Clear();
         _uploads.AddRange(files.Select(f => new UploadRow(f.Name, "Waiting to upload")));
         _uploading = true;
         try
