@@ -1,0 +1,54 @@
+# Backlog log: breaking down ProMoq and settling the design (9 Dec 2026)
+
+**Purpose:** evidence for criteria **01 (engineering decisions)**, **02 (working with the agent)** and **03 (review and quality)**. It records how Matt turned the ProMoq idea into a board-style backlog, the decisions he made and why, what Claude contributed or challenged, and what was caught along the way.
+
+**Session:** one Claude Code session, Opus 5.5 at medium effort as orchestrator. `/cost` shows only Claude models (`claude-opus-5-5`, `claude-haiku-5-5`, `claude-fable-5-2`), so the whole session ran on Claude. **No application code yet.** Output: the backlog, config, stack docs and a secret-scan upgrade (PRs #4 and #5).
+
+---
+
+## How Matt directed the work
+
+| # | Matt's direction (paraphrased) | What Claude did | Decision and who made it |
+|---|---|---|---|
+| 1 | "Break down the ProMoq idea as an Azure DevOps board: epic, feature, story with acceptance criteria. It's for show, but the criteria are for tests and my review. Keep it simple: it's an afternoon." Set the core requirements: a Claude API key for the RAG, retrieval across several uploads, and an end-of-exam review linking each answer to its source, **possibly several sources per question, to show off the lookup** | Read the repo and spec first, then asked the advisor before writing. Wrote `BACKLOG.md` with Given/When/Then criteria, an out-of-scope list and a build order | Structure and requirements: **Matt**. Breakdown: Claude |
+| 2 | **D1: "Semantics are important for this application"**, so pgvector with Voyage AI embeddings | Claude had recommended Postgres full-text search (no extra key, deterministic). It had checked first that **Claude has no embeddings endpoint**, so any semantic option needs a second provider. Then verified Voyage's current model from its docs (`voyage-4`, 1,024 dimensions) rather than from memory | **Matt overrode Claude's recommendation**: retrieval quality is the point of the demo |
+| 3 | **D2: Claude generates and validates, but validation stays simple.** Once a question exists its answer is fixed, and references are created with the question, "so even after the test no more AI is needed" | Rewrote E3 so everything is stored at generation time, with code checks plus one yes/no Claude check. Added a criterion that a test fails if either provider is called while sitting the exam | **Matt**. It also makes the exam free to serve and impossible to hallucinate during the demo |
+| 4 | **D3: random spread, no exam catalogue.** "Pulling in exams is additional work for an example project" | One fixed format (single best answer, 4 options). Random seed passages across all documents, then a semantic search across every document from each seed, which is what produces multi-source questions | **Matt** (scope). Seed-then-search design: Claude |
+| 5 | **D4: no deletion.** "I don't want open errors where I can help it" | Dropped the delete story. Added "source removed" handling and a global error boundary with ProblemDetails | **Matt** |
+| 6 | **D5: separate interfaces** for generation and embedding, so providers can change | `IQuestionGenerator` and `IEmbeddingProvider`, each with a Fake, and a fail-fast start-up check for missing keys | **Matt** |
+| 7 | **D6: treat uploads as untrusted**: prompt injection, SQL injection, malicious files, size and type. PDF only | A dedicated story: PDF identified by its first bytes (not the extension or declared type), size and page limits, hostile file names, original file not kept. A separate prompt-injection story: passages only inside delimited data blocks, output checked against the schema and the cited sources | **Matt**. Mechanisms: Claude |
+| 8 | **D7: marking is deterministic**: "I already answered" | Marking is a plain comparison with the stored answer | **Matt** |
+| 9 | **D8: test stack**, adding an **AI evaluation suite** against the real providers (retrieval, accuracy, citation validity, ambiguity, prompt injection) | Made the suite run on demand, never in CI by default, because it spends money; results go to `docs/evidence/` | **Matt**. Run-on-demand: Claude |
+| 10 | **D9: stack** (.NET 10, Blazor Interactive Server, Fluent UI + Tailwind, EF Core + Npgsql, Postgres + pgvector, Claude + Voyage, Compose). "Avoid bloat; it needs to run and compile" | Updated the stack tables in `CLAUDE.md` and `README.md` and disclosed Voyage AI as a non-Claude runtime tool, as the repo rules require | **Matt** |
+| 11 | "Put named fields in the template and my `.env` so I can populate them myself" | Added `LLM_MODEL`, `EMBEDDING_PROVIDER`, `VOYAGE_API_KEY`, `VOYAGE_MODEL` and `EMBEDDING_DIMENSIONS` to `.env.example` and `compose.yaml`. Appended them to `.env` **without opening it**, so the existing database password never appeared in the session | Fields: Matt. Method: Claude |
+| 12 | "Keep FluentAssertions, drop Postman." Kubernetes "is a placeholder to demonstrate how I would go about deploying; I never will" | Removed Postman and Newman from the stack, the agents and the review skills. Kept the setup log's history and noted the drop there | **Matt** (cutting bloat) |
+| 13 | **"Secret scan should be earlier than the PR, as the secret is already in source control even if removed"** | Agreed with the risk and showed the scan already runs at commit time; the PR check is the backstop. Named the real gap: a commit made without the hook reaches GitHub on push before CI. Offered GitHub push protection (server-side, a hard gate) or a pre-push scan | **Matt's challenge was right in principle**; he chose push protection |
+| 14 | "Do 1" (push protection) | Checked the repo before changing it: **push protection was already on** (the default for public repos), so nothing was changed. Then found that our own scanner had no Voyage AI rule | Claude checked before acting |
+| 15 | "Add a more generic pattern for secret catching, and include Voyage AI" | Voyage doesn't publish its key format, so two rules: a `pa-` prefix and any `voyage…key` setting with a value. Added five more vendor formats, Bearer tokens and a generic high-entropy check, with tests for catches and for look-alikes | **Matt**. Rules: Claude |
+| 16 | "Close off, merge and document this chat and my decisions; only token cost" | Fresh reviews of both PRs before merging (repo rule), this log, token usage only | **Matt** |
+
+## Where Claude challenged or added
+- **Didn't pick the retrieval method quietly.** The advisor's first point was that retrieval shapes the whole backlog, so it went in as a flagged decision with options. Matt then chose differently from Claude's recommendation (direction 2).
+- **API facts checked, not recalled.** The `claude-api` skill confirmed there's no Claude embeddings endpoint, and that Claude's citations feature can't be combined with structured output. So source links come from passage IDs that the server checks against what it actually retrieved.
+- **Many-to-many sources.** The original spec had one source per question; Matt's "may be multiple sources" became a many-to-many link, plus a demo-data story with two overlapping documents so at least one question visibly cites both.
+- **Behaviour-first acceptance criteria.** Criteria describe what the system does, so they hold whichever provider is used and run deterministically with the Fake providers.
+
+## What testing and review caught
+| Caught by | Problem | Fix |
+|---|---|---|
+| **The secret scan, on Claude's own commit** | A Voyage test value was written out in full in the test file, and the existing credential rule blocked the commit | Assembled at runtime like the other test fakes |
+| Claude's look-alike test | The generic check flagged an EF migration name (`2026…_AddPassageEmbeddingsAndQuestionSources2`) | CamelCase identifiers skipped |
+| Full-tree scan of `dev` and the backlog branch | Checked that the new rules don't flag anything already in the repo | Clean |
+| Fresh reviews of PRs #4 and #5 | See below | |
+
+### Fresh reviews before merging
+_Results recorded below when the reviews finish._
+
+## Session token usage (`/cost`, before the closing reviews)
+| Model | What it did | Input | Output | Cache read | Cache write |
+|---|---|---|---|---|---|
+| `claude-opus-5-5` | Main session: reading, backlog, config, scanner, tests | 2.3k | 45.7k | 6.6M | 180.4k |
+| `claude-haiku-5-5` | 2 documentation lookups (Voyage models, Voyage key format) | 1.5k | 2.4k | 10.0k | 26.7k |
+| `claude-fable-5-2` | 1 advisor review before writing the backlog | 67.8k | 3.8k | 0 | 0 |
+
+97% of the main session's input came from the prompt cache. The two closing reviews ran after this snapshot.
