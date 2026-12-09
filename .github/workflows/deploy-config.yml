@@ -1,0 +1,32 @@
+name: Deploy config
+
+# Validates the Docker Compose file and the Kubernetes skeleton so they don't rot.
+on:
+  pull_request:
+    paths: ["compose.yaml", "deploy/**", ".github/workflows/deploy-config.yml"]
+  push:
+    branches: [main, dev]
+    paths: ["compose.yaml", "deploy/**", ".github/workflows/deploy-config.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Compose file is valid
+        run: docker compose config --quiet
+
+      - name: Kubernetes manifests are valid
+        env:
+          KUBECONFORM_VERSION: v0.6.7
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          curl -sSLO "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -sSLO "${base}/CHECKSUMS"
+          grep ' kubeconform-linux-amd64.tar.gz$' CHECKSUMS | sha256sum -c -
+          tar xzf kubeconform-linux-amd64.tar.gz kubeconform
+          kubectl kustomize deploy/k8s | ./kubeconform -strict -summary -kubernetes-version 1.31.0
