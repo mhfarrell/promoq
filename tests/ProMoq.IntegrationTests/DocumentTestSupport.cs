@@ -146,8 +146,11 @@ internal sealed class GatedEmbedder : IEmbeddingProvider
     }
 }
 
-/// <summary>The Fake embedder, with chosen calls failing (1-based), recording every request.</summary>
-internal sealed class ScriptedEmbedder(Func<int, bool> failOnCall) : IEmbeddingProvider
+/// <summary>
+/// The Fake embedder, with chosen calls failing (1-based), recording every request. A failing call throws
+/// <paramref name="failure"/>'s exception, or an <see cref="HttpRequestException"/> by default.
+/// </summary>
+internal sealed class ScriptedEmbedder(Func<int, bool> failOnCall, Func<Exception>? failure = null) : IEmbeddingProvider
 {
     private readonly FakeEmbeddingProvider _fake = new(Options.Create(new EmbeddingOptions()));
     private int _calls;
@@ -163,7 +166,7 @@ internal sealed class ScriptedEmbedder(Func<int, bool> failOnCall) : IEmbeddingP
         Requests.Enqueue((inputType, texts.Count));
         if (failOnCall(call))
         {
-            throw new HttpRequestException("Simulated embedding outage.");
+            throw failure?.Invoke() ?? new HttpRequestException("Simulated embedding outage.");
         }
 
         return _fake.EmbedAsync(texts, inputType, cancellationToken);

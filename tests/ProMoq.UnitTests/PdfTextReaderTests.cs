@@ -69,8 +69,33 @@ public sealed class PdfTextReaderTests : IDisposable
         var act = () => PdfTextReader.Open(path);
         act.Should().Throw<UnreadablePdfException>();
 
-        File.Delete(path);
-        File.Exists(path).Should().BeFalse();
+        // An exclusive open fails while any handle is left, on Linux CI as well as Windows (File.Delete wouldn't on Linux).
+        var reopen = () => new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose();
+        reopen.Should().NotThrow();
+    }
+
+    [Fact]
+    public void A_page_that_fails_to_parse_names_the_page_and_the_others_still_read()
+    {
+        var path = Write(TestPdfs.WithDamagedPage(2, "Page one text.", "Page two text.", "Page three text."));
+
+        using var reader = PdfTextReader.Open(path);
+        var act = () => reader.ReadPage(2);
+
+        reader.PageCount.Should().Be(3);
+        TextCleaner.Clean(reader.ReadPage(1)).Should().Be("Page one text.");
+        act.Should().Throw<UnreadablePdfException>().Which.Reason.Should().Be(DocumentMessages.DamagedPage(2));
+        TextCleaner.Clean(reader.ReadPage(3)).Should().Be("Page three text.");
+    }
+
+    [Fact]
+    public void A_page_with_more_text_than_the_limit_is_cut_to_it()
+    {
+        var words = string.Join(' ', Enumerable.Repeat("abcdefghi", (PdfTextReader.MaxCharsPerPage / 10) + 500));
+
+        using var reader = PdfTextReader.Open(Write(TestPdfs.WithPages(words)));
+
+        reader.ReadPage(1).Length.Should().Be(PdfTextReader.MaxCharsPerPage);
     }
 
     private string Write(byte[] pdf)
