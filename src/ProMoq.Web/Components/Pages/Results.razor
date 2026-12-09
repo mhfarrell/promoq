@@ -1,11 +1,12 @@
 @page "/results"
 @using ProMoq.Web.Exams
 
-@* Interactive through Routes. Fixed wording comes from ReviewText; the service orders the attempts (newest first). *@
+@* Interactive through Routes. Fixed wording comes from ReviewText; the service orders the attempts (newest first).
+   Fluent UI owns the grid and its look; Tailwind only lays out the page. *@
 
 <PageTitle>Results · ProMoq</PageTitle>
 
-<h1 class="mb-4">Results</h1>
+<PageHeader @ref="_header" Title="Results" Description="Your submitted mocks, newest first." />
 
 @switch (_state)
 {
@@ -29,18 +30,20 @@
         break;
 
     case LoadState.Loaded:
-        <h2 id="attempts-heading" class="sr-only">Past attempts, newest first</h2>
-        <ol aria-labelledby="attempts-heading" class="m-0 flex list-none flex-col gap-2 p-0" data-testid="attempts">
-            @foreach (var attempt in _attempts)
-            {
-                <li @key="attempt.AttemptId" data-testid="attempt">
-                    <a href="@ReviewText.ResultHref(attempt.AttemptId)"
-                       class="flex flex-wrap justify-between gap-x-4 gap-y-1 rounded border border-solid p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid">
-                        <span data-testid="attempt-date">@ReviewText.Date(attempt.SubmittedAt)</span>
-                        <span class="font-semibold" data-testid="attempt-score">@ReviewText.Score(attempt.Score)</span>
-                    </a>
-                </li>
-            }
-        </ol>
+        <div class="min-w-0" data-testid="attempts">
+            <FluentDataGrid Items="_attempts.AsQueryable()" ItemKey="a => a.AttemptId" TGridItem="AttemptSummary"
+                            DisplayMode="DataGridDisplayMode.Table" MultiLine="true" aria-label="Past attempts, newest first">
+                <TemplateColumn Title="Date" TGridItem="AttemptSummary">
+                    <span class="break-words" data-testid="attempt-date">@ReviewText.Date(context.SubmittedAt)</span>
+                </TemplateColumn>
+                <TemplateColumn Title="Score" TGridItem="AttemptSummary">
+                    <span class="font-semibold" data-testid="attempt-score">@ReviewText.Score(context.Score)</span>
+                </TemplateColumn>
+                <TemplateColumn Title="Review" TGridItem="AttemptSummary">
+                    <a href="@ReviewText.ResultHref(context.AttemptId)" data-testid="attempt"
+                       class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid">Open<span class="sr-only"> results from @ReviewText.Date(context.SubmittedAt)</span></a>
+                </TemplateColumn>
+            </FluentDataGrid>
+        </div>
         break;
 }

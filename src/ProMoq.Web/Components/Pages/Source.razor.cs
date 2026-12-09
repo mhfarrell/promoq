@@ -1,6 +1,9 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
+using ProMoq.Web.Components.Shared;
 using ProMoq.Web.Documents;
+using ProMoq.Web.Exams;
 
 namespace ProMoq.Web.Components.Pages;
 
@@ -11,6 +14,9 @@ public sealed partial class Source : IDisposable
     private LoadState _state = LoadState.Loading;
     private SourcePassageView? _view;
     private IReadOnlyList<PagePassage> _passages = [];
+    private PageHeader? _header;
+    private string? _loadedFor;
+    private bool _focusHeading;
 
     [Inject] private IDocumentLibrary DocumentLibrary { get; set; } = default!;
 
@@ -19,10 +25,60 @@ public sealed partial class Source : IDisposable
     /// <summary>Raw route value; anything that isn't a positive whole number is treated as not found.</summary>
     [Parameter] public string? PassageId { get; set; }
 
-    // Parameters, not init: navigating from one source to another reuses this instance.
-    protected override async Task OnParametersSetAsync() => await LoadAsync();
+    /// <summary>Raw <c>?attempt=</c> from a review's source link. A string so a malformed value just drops the back link.</summary>
+    [SupplyParameterFromQuery(Name = ReviewText.AttemptQuery)]
+    public string? AttemptQuery { get; set; }
 
-    private async Task RetryAsync() => await LoadAsync();
+    /// <summary>Raw <c>?q=</c>: the question number on that review.</summary>
+    [SupplyParameterFromQuery(Name = ReviewText.QuestionQuery)]
+    public string? QuestionQuery { get; set; }
+
+    /// <summary>"Back to question n" target, or null when the query values don't parse.</summary>
+    private string? BackHref { get; set; }
+
+    private string? BackText { get; set; }
+
+    // Parameters, not init: navigating from one source to another reuses this instance.
+    protected override async Task OnParametersSetAsync()
+    {
+        (BackHref, BackText) = ReviewText.TryParseReturn(AttemptQuery, QuestionQuery, out var attemptId, out var number)
+            ? (ReviewText.QuestionHref(attemptId, number), ReviewText.BackToQuestion(number))
+            : (null, null);
+
+        // Prerendering only shows "Loading"; the interactive render loads once per passage.
+        if (!RendererInfo.IsInteractive || _loadedFor == PassageId)
+        {
+            return;
+        }
+
+        _loadedFor = PassageId;
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusHeading || _header is null)
+        {
+            return;
+        }
+
+        _focusHeading = false;
+        try
+        {
+            await _header.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // Focus is a convenience; the page works without it.
+        }
+    }
+
+    private async Task RetryAsync()
+    {
+        // The retry button disappears while loading, so focus moves to the title instead of being lost.
+        _focusHeading = true;
+        await LoadAsync();
+    }
 
     private async Task LoadAsync()
     {

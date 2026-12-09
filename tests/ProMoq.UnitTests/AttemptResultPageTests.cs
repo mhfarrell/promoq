@@ -44,7 +44,9 @@ public sealed class AttemptResultPageTests : BunitContext
         questions.Should().OnlyContain(q => q.QuerySelector("[data-testid=mark]")!.GetAttribute("aria-hidden") == "true");
         questions.Select(q => q.QuerySelector("[data-testid=mark-text]")!.TextContent)
             .Should().Equal(ReviewText.Correct, ReviewText.Incorrect, ReviewText.Incorrect);
-        questions.Should().OnlyContain(q => q.QuerySelector("[data-testid=mark-text]")!.ParentElement!.ClassList.Contains("sr-only"));
+        // A Fluent badge with visible text beside the glyph, so the mark isn't colour or symbol alone.
+        questions.Should().OnlyContain(q => q.QuerySelector("[data-testid=mark-badge] [data-testid=mark-text]") != null);
+        questions.Select(q => q.Id).Should().Equal("question-1", "question-2", "question-3");
         questions.Select(q => q.QuerySelector("summary [data-testid=stem]")!.TextContent)
             .Should().Equal("Stem 1", "Stem 2", "Stem 3");
     }
@@ -106,7 +108,7 @@ public sealed class AttemptResultPageTests : BunitContext
 
         question.QuerySelector("[data-testid=backed-by]")!.TextContent.Should().Be("Backed by 1 source");
         var link = question.QuerySelector("[data-testid=source] a")!;
-        link.GetAttribute("href").Should().Be("sources/42");
+        link.GetAttribute("href").Should().Be($"sources/42?attempt={_attemptId:D}&q=1");
         link.QuerySelector("[data-testid=source-doc]")!.TextContent.Should().Be("Gray's Anatomy.pdf");
         link.QuerySelector("[data-testid=source-page]")!.TextContent.Should().Be("page 137");
         link.QuerySelector("[data-testid=source-excerpt]")!.TextContent.Should().Be("The brachial plexus is…");
@@ -123,9 +125,10 @@ public sealed class AttemptResultPageTests : BunitContext
         var question = Questions(cut)[0];
 
         question.QuerySelector("[data-testid=backed-by]")!.TextContent.Should().Be("Backed by 2 sources");
+        question.QuerySelector("[data-testid=backed-by] h3").Should().NotBeNull();
         var links = question.QuerySelectorAll("[data-testid=source] a");
         links.Should().HaveCount(2);
-        links.Select(l => l.GetAttribute("href")).Should().Equal("sources/7", "sources/9");
+        links.Select(l => l.GetAttribute("href")).Should().Equal($"sources/7?attempt={_attemptId:D}&q=1", $"sources/9?attempt={_attemptId:D}&q=1");
         links.Select(l => l.QuerySelector("[data-testid=source-doc]")!.TextContent)
             .Should().Equal("Gray's Anatomy.pdf", "Brachial plexus.pdf");
         links.Select(l => l.QuerySelector("[data-testid=source-page]")!.TextContent).Should().Equal("page 12", "page 3");
@@ -147,11 +150,11 @@ public sealed class AttemptResultPageTests : BunitContext
         var removed = first.QuerySelector("[data-testid=source-removed]")!;
         removed.TextContent.Should().Be(ReviewText.SourceRemoved);
         removed.QuerySelector("a").Should().BeNull();
-        cut.FindAll("a[href='sources/6']").Should().BeEmpty();
+        cut.FindAll("a[href^='sources/6']").Should().BeEmpty();
         first.QuerySelector("[data-testid=backed-by]")!.TextContent.Should().Be("Backed by 2 sources");
         // The rest of the page still works.
-        first.QuerySelector("[data-testid=source] a")!.GetAttribute("href").Should().Be("sources/5");
-        Questions(cut)[1].QuerySelector("[data-testid=source] a")!.GetAttribute("href").Should().Be("sources/8");
+        first.QuerySelector("[data-testid=source] a")!.GetAttribute("href").Should().Be($"sources/5?attempt={_attemptId:D}&q=1");
+        Questions(cut)[1].QuerySelector("[data-testid=source] a")!.GetAttribute("href").Should().Be($"sources/8?attempt={_attemptId:D}&q=2");
         cut.Find("[data-testid=score]").TextContent.Should().Be("Score: 1 / 2 (50%)");
     }
 
@@ -271,6 +274,77 @@ public sealed class AttemptResultPageTests : BunitContext
 
         Questions(cut).Should().ContainSingle();
         cut.Find("[data-testid=unanswered]").TextContent.Should().Be(ReviewText.Unanswered);
+    }
+
+    [Fact]
+    public void ReturnOpensAndFocuses()
+    {
+        Found(new AttemptScore(1, 3), Question(1, 0, 0), Question(2, 1, 0), Question(3, 0, 0));
+        At($"results/{_attemptId:D}#question-2");
+
+        var cut = RenderPage();
+
+        // Back from a source: that question is open and focused (which also scrolls it into view).
+        Questions(cut).Select(q => q.QuerySelector("details")!.HasAttribute("open")).Should().Equal(false, true, false);
+        var summary = Questions(cut)[1].QuerySelector("summary")!;
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<ElementReference>()
+            .Which.Id.Should().Be(summary.GetAttribute("blazor:elementReference"));
+    }
+
+    [Theory]
+    [InlineData("#question-9")]
+    [InlineData("#question-0")]
+    [InlineData("#question-x")]
+    [InlineData("#question--1")]
+    [InlineData("#other-2")]
+    public void BadFragmentIgnored(string fragment)
+    {
+        Found(new AttemptScore(1, 2), Question(1, 0, 0), Question(2, 1, 0));
+        At($"results/{_attemptId:D}{fragment}");
+
+        var cut = RenderPage();
+
+        Questions(cut).Should().OnlyContain(q => !q.QuerySelector("details")!.HasAttribute("open"));
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "Blazor._internal.domWrapper.focus");
+    }
+
+    [Fact]
+    public void RetryFocusesTitle()
+    {
+        var pending = new TaskCompletionSource<AttemptReviewResult>();
+        _review.SetupSequence(r => r.GetAsync(_attemptId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel))
+            .Returns(pending.Task);
+        var cut = RenderPage();
+        cut.Find("[data-testid=load-error]");
+
+        cut.Find("[data-testid=retry]").Click();
+
+        // Focus moves to the title while the retry loads: the button it came from has gone.
+        // While loading, the title is the only element the page holds a reference to. (bUnit blanks the h1's
+        // reference attribute when the header re-renders with its actions, so the id can't be compared here.)
+        cut.Find("[data-testid=loading]");
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<ElementReference>()
+            .Which.Id.Should().NotBeNullOrEmpty();
+        cut.FindAll("summary").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void PrerenderSkipsLoad()
+    {
+        // Strict mock with no setup: a load during prerender would throw and show the error.
+        SetRendererInfo(new RendererInfo("Static", isInteractive: false));
+
+        var cut = RenderPage();
+
+        cut.Find("[data-testid=loading]");
+        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
+    }
+
+    private void At(string relative)
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(navigation.BaseUri + relative);
     }
 
     private IRenderedComponent<AttemptResult> RenderPage() =>
