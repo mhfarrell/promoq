@@ -370,3 +370,135 @@ Both kinds of failure surface on exactly the first real run, and the headline Cl
 - **Fix before merge:** F6, F22 with F9's docs sentence, C1, C2 and F3. These are the behaviour-changing mediums, and each is a small change.
 - **Test gaps, fix and record:** F12, F13, F14, F16.
 - **Live smoke test:** not a merge blocker under the repo's rules (real providers only in the eval suite). Still worth a 2–4 call smoke test with a key before merge, or at the latest before E4 builds on stored questions. It costs cents and is the only check of the main E3 feature.
+
+---
+
+# Re-check of the fix commits (`590aea0..0b815ea`)
+
+**Reviewers:** a deep-review limited to the fix commits, run once under the review-cycle cap. First pass: dotnet-developer, ui-developer, fullstack-developer and tester (opus medium). Then senior-contrarian (opus xhigh), then team-lead (opus xhigh).
+
+**Verdict: approve with fixes. No further round.** No critical, high or behaviour-changing medium is left. The team lead downgraded R1 and R2 from medium to low.
+
+| ID | Decision | Severity | Reason |
+|---|---|---|---|
+| R1 | accept | low | The zero-material copy is unconditional, and `down -v` carried no warning. Copy fix: conditional wording plus "(this deletes all documents and mocks)". Kept per Q6; Matt can overrule |
+| R2 | accept | low | The stopped state isn't announced, and Check again loses focus. Only when the database is down for 30 s or more |
+| R3 | accept | low | Build log counts are from before the fixes; the Review section doesn't list what was fixed |
+| R4 | accept | low | C2 (shuffle, a proposed AC) is missing from Known limits |
+| R5 | defer | low | The SQL test proves the helper, not `FindRelatedAsync`'s use of it; an interceptor costs more than the risk |
+| R6 | accept | low | "Log only the first failure" has no test |
+| RC1 | accept | low | `NonePassed` blames the material when every check throws; wording fix |
+| RC2 | defer | low | A run cut short by a store error looks like a normal finish. S3.2.4 AC2 still holds. Pair with the F6 rider in E4 |
+
+## First-pass re-check findings (verbatim)
+
+# E3 fix re-check: .NET slice (590aea0..0b815ea)
+
+No findings.
+
+Checked:
+- `MockStore.SettleAsync`: Ready-then-Failed updates run in one transaction, guarded on `Status == Generating`, matching `RecoverInterruptedAsync`; `Parallel.ForEachAsync` drains in-flight bodies before throwing, so nothing writes counts while it runs; `SavePassedAsync` increments `PassedCount` and inserts the question in one transaction, so `PassedCount > 0` implies stored questions. No-seeds path still ends Failed (count 0).
+- `MockMessages.Finished` / `FinishAsync`: `GeneratedCount` is only bumped for real generator output (`RecordRejectedAsync(generated)`, `SavePassedAsync`), so 0 means every seed failed at retrieval or generation; reason null when anything passed.
+- `ClaudeOutput.ParseCheck`: yes plus a non-`none` code fails with fixed text; prompt states "With yes, the problem is none"; covered by `AnthropicQuestionGeneratorTests`.
+- `EmbeddingOptions.ModelKey`: validator admits only Fake or Voyage, so hard-coding the canonical `Voyage` prefix is safe; covered by `EmbeddingOptionsTests`.
+- `PassageRetriever.RelatedQuery`: same query as before, now a projected record; SQL checked via `ToQueryString` in `RetrievalTests`.
+
+# E3 fix re-check: UI (NewMock.razor / NewMock.razor.cs), `git diff 590aea0..0b815ea`
+
+### R1 ui-1 [medium] src/ProMoq.Web/Components/Pages/NewMock.razor.cs:75: zero-material copy tells every first-run user to run `docker compose down -v`, which deletes their data
+- Problem: the F22 fix doesn't tell the two states apart (no Ready documents vs Ready documents with no passages for the active embedding key). It appends the mismatch explanation to the `0 or null` branch, so it shows whenever the usable count is 0. That includes a fresh install with an empty library, which is the most common way to reach this state. The text also suggests `docker compose down -v` without saying that it removes the Postgres volume, along with every uploaded document and every mock.
+- Failure scenario: (a) A new user opens New mock before uploading anything. They're told about embedding providers and models and pointed at a Docker volume reset, when all they need is to upload a PDF. (b) A user with a mix of documents (some stamped with the current key, some not) gets at least one usable passage. If it's 1 to 4, they see the "Only n questions are possible" branch with no mismatch hint, so the fix doesn't reach the case it was written for. (c) A user takes the suggestion and runs `down -v` to fix one stale document, and loses the whole library.
+- Fix: the smallest change is to keep the plain "You need at least one Ready document" text, and add the mismatch sentence only when the page knows Ready documents exist (a Ready-document count from the generator or store, as F22 proposed). In any case, drop `docker compose down -v` from the UI copy or warn that it deletes all documents and mocks (the README is the better place for it). Update `ZeroExplainsModelMismatch`, and add a test for the empty-library case.
+- Confidence: high
+- Changes behaviour: yes
+
+### R2 ui-2 [medium] src/ProMoq.Web/Components/Pages/NewMock.razor:117-123: the new "stopped" state isn't announced, and "Check again" drops keyboard focus to `<body>`
+- Problem: the F1 fix adds a terminal state. After 30 failures, polling stops, the text switches to `ProgressStoppedMessage` and a "Check again" button appears. Both are in a plain `<p>` outside any live region, and `Announce` isn't called, so screen-reader users aren't told that polling stopped or that there's now an action to take. When "Check again" is activated, `CheckAgainAsync` sets `_progressStopped = false` before its first await. The re-render removes the focused button, and focus falls to `<body>`. Nothing moves it anywhere (`_focusHeading` isn't set).
+- Failure scenario: the database is down for over 30 s while a screen-reader user waits on `/mocks/new?mock={id}`. The live region stays on the last "n / m ready". The user hears nothing and believes generation is still progressing. If they find and press "Check again", focus jumps to the top of the document (WCAG 2.4.3), and the retry's outcome ("Still trying…", or new counts with an unchanged Passed) isn't announced either.
+- Fix: call `Announce(ProgressStoppedMessage)` when `_progressStopped` first becomes true. In `CheckAgainAsync`, set `_focusHeading = true` (the heading already has `tabindex="-1"` for this), or keep the button rendered but disabled while the check runs. Add a bUnit assertion that the announcer contains the stopped text.
+- Confidence: high
+- Changes behaviour: yes
+
+# Re-check E3 fixes: full-stack, Rest slice (.env.example, README.md, docs/evidence/E3_BUILD_LOG.md)
+
+Checked against the code at 0b815ea:
+- F9 (README, `.env.example` embedding note): matches `EmbeddingOptions.ModelKey` (now `Fake` or `Voyage:{model}:{dims}`, compared exactly) and the new `NotEnoughText` / `NothingPossible` copy. Accurate.
+- F11 (effort per model): the quoted text "No questions could be generated" matches `MockMessages.NoneGenerated`. `MockStore.FinishAsync` picks it when `GeneratedCount == 0`, and a call that always throws leaves Generated at 0. The page shows it through `FailureText`. Accurate.
+- F10 (worst-case wait): 1 + `Llm:MaxRetries` (2) = 3 SDK attempts × `RequestTimeoutSeconds` 300 × (2 generate + 2 check calls) = 3,600 s. Matches the `MockBuilder` retry rules. Accurate.
+- F23, F16, F1 and F6 riders, F8, C3, H1–H5: all recorded, and they match the code (`SettleAsync` still lets a throwing settle leave the mock Generating, and one store error still ends the run).
+
+### R3 fullstack-1 [low] docs/evidence/E3_BUILD_LOG.md:55: Verification still shows the pre-fix test counts, and the log doesn't record the fixes themselves
+- Problem: the Verification table still says 322/322 unit and 90/90 integration "on the merged branch". The fix commits (`f21c57b`, `e1f0cd0`, `cd65412`, `3087dda`) add or change about 20 tests across `MockBuilderTests`, `EmbeddingOptionsTests`, `NewMockPageTests`, `MockGenerationTests` and `RetrievalTests`. The new "Review" section only links the review and gives its verdict. It doesn't list which findings were fixed, which tests prove them, or the counts after the fixes. CLAUDE.md asks for low and non-behaviour-changing medium fixes to be recorded "in the PR or evidence log".
+- Failure scenario: an assessor reads `E3_BUILD_LOG.md` as the evidence for E3. They find counts that no longer match `dotnet test`, and no record that F3, F6, C1 and F22 were fixed and tested. They have to rebuild the history from git.
+- Fix: add one row to Verification with the unit and integration counts after the fixes. Under "Review", add a short list: each finding ID, fixed or deferred, and the commit or test that covers it.
+- Confidence: high
+
+### R4 fullstack-2 [low] docs/evidence/E3_BUILD_LOG.md:60: The C2 deferral (no shuffle of the correct option's position, proposed AC) is missing from Known limits
+- Problem: fix list F says "the deferrals: the build log". F8, C3, the F1 and F6 riders, and H1–H5 were added, but C2 wasn't. The team lead deferred it as a proposed AC for Matt. The new smoke-test bullet says to record "the spread of correct-answer positions" but never says why. In the code, `MockBuilder` still stores `CorrectOptionIndex` exactly as Claude returned it.
+- Failure scenario: E4 starts from the build log's carried-forward list. The position-bias risk, and the open decision Matt owes on the proposed AC, aren't in it. It's then tracked only in a PR description that goes stale once merged.
+- Fix: add one bullet: "**C2:** the correct option's position isn't shuffled; proposed AC for Matt (shuffle at store time, no migration). Measure position skew in the smoke test."
+- Confidence: high
+
+# E3 fix re-check: tester (590aea0..0b815ea at 0b815ea)
+
+The fixes and their tests line up. Each fix below has a test that would fail if the fix regressed: F3, F5, F6, C1, F12, F13, F14, F16, F17, F18, F19, F20, F1 (cap and Check again), F2 and F22 (copy).
+- F6 is proven against Postgres by `S3_2_4_AC2_Settle_keeps_passed`. It would fail if the Ready branch or its `PassedCount > 0` guard were dropped. The unit test `S3_2_4_AC2_Store_failure_keeps_passed` exercises the rewritten fake store's settle rule, so it adds little on its own.
+- C1 is pinned both ways: `NoneGenerated` by the new unit and integration tests, and `NonePassed` by the existing `S3_2_3_AC3_Nothing_passing_fails_the_mock` (generated 5).
+
+Two low gaps remain.
+
+### R5 tester-1 [low] tests/ProMoq.IntegrationTests/RetrievalTests.cs:143: the SQL-shape test checks the helper, not the retriever's use of it
+- Problem: `S3_1_1_AC3_ranked_in_sql_with_params` calls the public static `PassageRetriever.RelatedQuery` directly. Nothing ties `FindRelatedAsync` to that helper.
+- Failure scenario: F24's own scenario. Someone rewrites `FindRelatedAsync` to load the usable passages with `ToListAsync` and sort them in C# (for example to work around a translation error), and stops calling `RelatedQuery`. The SQL test still passes because the helper is unchanged, and the existing result-count and ranking tests also pass, since the client-side sort gives the same order.
+- Fix: capture the SQL that `FindRelatedAsync` actually runs, using an EF `LogTo` or a `DbCommandInterceptor` on the factory's context in one retrieval call. Assert the same `<=> @p` and `LIMIT @p` patterns on it, or assert that exactly one command ran that contains `<=>`.
+- Confidence: high
+
+### R6 tester-2 [low] tests/ProMoq.UnitTests/NewMockPageTests.cs:58: "log only the first failure" (F1) has no test
+- Problem: F1 changed logging from `LogError` on every failed tick to one `LogWarning` per run of failures, reset on success and on Check again. `PollingStopsAfterFailures` asserts the cap and the restart but never looks at the logger, so the half of F1 that stops 3,600 errors an hour is unproven.
+- Failure scenario: a refactor moves the log call back outside the `_progressFailures == 1` guard, or drops the counter reset in `CheckAgainAsync` or `ResetProgress`. With 30 failures per run, the page logs 30 times per run again, or never logs a later run. The tests stay green.
+- Fix: in `PollingStopsAfterFailures`, register a capturing `ILogger<NewMock>` (or a Moq logger) and assert exactly one warning-level entry after the 30 failures, and exactly two after Check again starts a new run.
+- Confidence: high
+
+
+---
+
+# E3 fix re-check, second pass (senior contrarian), `git diff 590aea0..0b815ea` at `0b815ea`
+
+## Verdicts
+- **R1: overstated, low (copy only); still fix before merge.**
+  - `NewMock.razor.cs:75` is unconditional. A fresh install sees the embedding sentence and `docker compose down -v` (scenario a, real; noise rather than wrong behaviour). The first sentence and the Library link stay correct.
+  - Scenario b (no hint for 1–4 passages) is outside the copy-only scope set for F22.
+  - Scenario c can't happen as written: the branch shows only at zero usable passages. `down -v` would destroy the mocks, and from E4/E5 the attempt history.
+  - The same `down -v` advice is in `MockMessages.cs:26` and `README.md:14`, from the recorded Q6 decision ("Matt can overrule"). With no document delete, re-uploading leaves stale copies listed as Ready, which is why `down -v` was offered.
+  - Copy-only fix: reuse the conditional wording of `MockMessages.NothingPossible` ("If your documents are already Ready…") at `:75`. Either drop `down -v` from the UI or add "(deletes all documents and mocks)", add the same warning in the README, and update `ZeroExplainsModelMismatch`.
+  - No extra round. Matt decides whether `down -v` stays in the UI.
+- **R2: overstated, low.**
+  - The "Still trying…" text was never announced before the fix either (an unchanged plain `<p>` at `NewMock.razor:119`). What's new is the terminal state, which screen readers aren't told about.
+  - The focus loss is real: `NewMock.razor.cs:357-360` clears `_progressStopped` before the await, and the button is removed. The same pattern already exists in `RetryLoadAsync` (`.razor:21`, `.razor.cs:166-171`).
+  - It only happens when the database is unreachable for 30 s or more while a screen-reader user is on the page.
+  - Fix: `Announce(ProgressStoppedMessage)` on the transition, `_focusHeading = true` in `CheckAgainAsync`, and one bUnit assertion.
+- **R3: confirmed, low.** `E3_BUILD_LOG.md:55-56` still says 322/90, and the Review section (`:79-80`) only links the review.
+- **R4: confirmed, low.** C2 is deferred as a proposed AC but missing from Known limits (`E3_BUILD_LOG.md:60-77`).
+- **R5: confirmed, low; the line is `RetrievalTests.cs:80`, not `:143`.** `FindRelatedAsync` (`PassageRetriever.cs:66`) could stop calling `RelatedQuery` and the test would still pass.
+- **R6: confirmed, low.** `NewMockPageTests.cs:25` uses plain `AddLogging()`, and `PollingStopsAfterFailures` (`:58-75`) never inspects the logger.
+
+## Missed findings
+
+### C1 [low] src/ProMoq.Web/Mocks/MockMessages.cs:29-30: when every model check throws, the mock still blames the material (the part of C1 the fix doesn't cover)
+- Problem: the C1 fix splits on `GeneratedCount == 0`. If generation succeeds but every `CheckAsync` throws, `MockBuilder.cs:202-225` returns false and `:126` records `Generated: true`. `Finished` then gives `NonePassed` ("…add more material").
+- Failure scenario: on the first live run the API rejects the check's structured-output config, or a 429 storm hits after generation. The mock fails with "None of the generated questions passed the checks. Please try again, or add more material."
+- Fix: copy only. Make `NonePassed` neutral: "…didn't pass the checks, or the checks couldn't run. Check the app logs, then try again."
+- Confidence: high on the mechanics, medium on how likely it is.
+
+### C2 [low] src/ProMoq.Web/Mocks/MockStore.cs:129-133: a run cut short by a store error looks like a normal finish
+- Problem: under the F6 rule, `SettleAsync` gives Ready with `FailureReason = null`. Seeds that never ran count as neither passed nor rejected, and the Ready branch (`NewMock.razor:94-103`, `.razor.cs:390-393`) says nothing about the run stopping early.
+- Failure scenario: 10 requested; seed 2's save hits a connection reset and the rest are cancelled. The page shows "1 / 10 ready", "0 questions skipped or rejected" and "1 of 10 questions passed checks", so the counts don't add up. Startup-recovered Ready mocks look the same.
+- Fix: in the UI only, when settled `Passed + Rejected < Requested`, show "Generation stopped early; N questions are ready." in place of `PassedText`.
+- Confidence: high on the mechanics, medium on the impact.
+
+## Hunches
+- **F2 may be incomplete.** In Fluent UI 5.1.0 the `fluent-message-bar` sets `elementInternals.role="status"`, so the failed message bar may still announce twice on some screen readers.
+- **`ModelKey` writes the `Voyage` prefix for every non-Fake provider.** Safe while the validator allows only Fake or Voyage.
+
+## View
+F3, F6, C1 and F22 all work. There's no behaviour-changing medium among R1–R6 or C1–C2, so nothing needs another round: fix, test where one applies, record. Do the R1 copy before merge, because it's the assessor's first screen on a fresh `docker compose up`. Matt decides whether `down -v` stays in the UI copy, and decides on C2 (shuffle) as a proposed AC.

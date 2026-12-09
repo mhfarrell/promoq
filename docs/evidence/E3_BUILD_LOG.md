@@ -55,6 +55,8 @@ Branch `feat/e3-question-generation`, from `dev` at `fe5b7f3`.
 | Unit tests on the merged branch (`dotnet test tests/ProMoq.UnitTests`) | 322/322 pass |
 | Integration tests on the merged branch (`dotnet test tests/ProMoq.IntegrationTests`, Testcontainers, Tailwind built) | 90/90 pass |
 | `docker compose -p promoq-e3 up --build` (`WEB_PORT=8090`), Chrome, Fake providers | Two original 6-page PDFs on the brachial plexus, worded differently, went *Ready* (12 passages, all stamped `Fake`). New mock showed "up to 12 questions possible". Generating 10 showed "0 / 10 ready" in progress, then "10 / 10 ready" and "Start mock". Database: mock Ready with 10 requested, 10 generated, 10 passed and 0 rejected; questions numbered 1–10; each cites 2 passages, and 4 of them cite passages from both documents |
+| After the review fixes (`0b815ea`, merged branch) | Unit 347/347, integration 93/93 pass |
+| After the re-check fixes (`6bd9657`) | Unit 347/347 (rerun after the last test-helper tweak). The fix agent ran integration 93/93 on `5bd4128` |
 | Live Claude call | **Not run.** No key used. The real API hasn't yet been shown to accept the schema, `fallbacks: "default"` or the effort values. That needs a manual smoke test with a key, or the E6 eval suite |
 
 ## Known limits, accepted or carried forward
@@ -74,7 +76,31 @@ Branch `feat/e3-question-generation`, from `dev` at `fe5b7f3`.
 - **H4:** no filter on seed quality, so index pages and captions can become seeds.
 - **H5:** no live call has run, so the fallback beta is unverified.
 - **Recommended live smoke test:** one 5-question mock with real keys before E4 relies on Claude output. Record whether the API accepts the schema, effort and fallback beta, the spread of correct-answer positions, the share of questions citing the seed, and any max_tokens stops.
+- **C2, proposed AC for Matt:** the correct option's position is never shuffled. The Fake always answers A, and Claude's position skew is unmeasured, so measure it in the smoke test. Shuffling at store time needs no migration.
+- **RC2:** a run cut short by a store error (or a restart) ends Ready with Passed + Rejected < Requested, and the page doesn't say it stopped early. Pair it with the F6 rider in E4.
+- **R5:** the SQL-shape test proves `RelatedQuery`, not that `FindRelatedAsync` uses it.
+- **Focus loss on `RetryLoadAsync`'s "Try again"** (existed before E3, the same pattern as R2).
+- **F2 hunch:** Fluent UI 5.1's `fluent-message-bar` sets `role="status"` itself, so some screen readers may still announce a failure twice. Verify in the E6 accessibility pass.
 - **Still open from E2:** the Q2 manual checks (whole-book browser upload, one small PDF with live Voyage) and Q5 (lenient parsing hides damaged pages).
 
 ## Review
-See `docs/evidence/reviews/2026-12-09-e3-question-generation.md`. Verdict: approve with fixes.
+See `docs/evidence/reviews/2026-12-09-e3-question-generation.md`.
+- **Deep review:** 6 first-pass reviewers, then the senior contrarian, then the team lead. 25 findings plus C1–C4. Verdict: **approve with fixes.**
+- **Fixed** (commits merged at `0b815ea`):
+
+  | Fix | What changed | Tests |
+  |---|---|---|
+  | F3 | Canonical `ModelKey` | `EmbeddingOptionsTests` |
+  | F6 | `SettleAsync`: Ready if anything passed | `S3_2_4_AC2_Store_failure_keeps_passed`, plus `S3_2_4_AC2_Settle_keeps_passed` on Postgres |
+  | F22 / F9 | Mismatch copy in UI, messages and docs | `ZeroExplainsModelMismatch` |
+  | C1 | `NoneGenerated` | `S3_2_3_AC3_Nothing_generated_says_so` |
+  | F5 | A "yes" naming a problem fails | — |
+  | F1, F2, C4 | Polling cap and "Check again"; one announcement channel; help text | — |
+  | F12, F13, F20 | Index 2 throughout; Postgres stub with rejections after generation and a shared passage | `S3_2_3_AC3_Rejected_after_generating` |
+  | F14, F16, F17, F18, F19, F24 | Test gaps | As listed in the review |
+  | F10, F11, F23 | Docs | — |
+
+- **Deferred:** F8, C2 (proposed AC), C3 and H1–H5 (see Known limits). **Rejected:** F4, F25.
+- **Re-check** of the fix commits (`590aea0..0b815ea`, one round): approve with fixes, no further round. The team lead downgraded R1 and R2 to low.
+  - Fixed at `6bd9657`: R1 (the reset warning "deletes all documents and mocks"), R2 and R6 (stopped state announced, focus kept, first-failure logging tested), RC1 (neutral `NonePassed`), and R3 and R4 (this log).
+  - Deferred: R5 and RC2.
