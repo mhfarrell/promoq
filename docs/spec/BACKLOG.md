@@ -72,7 +72,7 @@ As a developer, I want `docker compose up` to start the app and its database, so
 
 **S1.1.2: App shell and error handling**
 As a user, I want a consistent layout and never a raw error page.
-- Given the app is running, when I open any page, then I see Fluent UI navigation with **Library**, **New mock** and **Results**.
+- Given the app is running, when I open any page, then I see navigation styled with Fluent UI tokens, with **Library**, **New mock** and **Results**. *(Matt, 9 Dec 2026: plain links, not `FluentNav`. Fluent UI 5.1's nav makes only one item tabbable and uses arrow keys for the rest, which conflicts with the keyboard criterion below.)*
 - Given an unexpected exception in a component, when it happens, then a friendly error message is shown in place (an error boundary) and the details go to the log only.
 - Given an API error, when it's returned, then it's a ProblemDetails response with no stack trace.
 - Given a keyboard-only user, when they tab through the navigation, then every link is reachable and has a visible focus state.
