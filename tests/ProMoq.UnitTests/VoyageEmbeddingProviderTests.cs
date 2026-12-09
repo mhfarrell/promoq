@@ -128,18 +128,37 @@ public class VoyageEmbeddingProviderTests
         _time.Delays.Should().Equal(TimeSpan.FromSeconds(30), VoyageEmbeddingProvider.MaxRetryDelay);
     }
 
-    [Fact]
-    public async Task Without_Retry_After_the_wait_doubles()
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    public async Task Without_Retry_After_the_wait_doubles(HttpStatusCode transient)
     {
         RespondWith(
-            _ => Status(HttpStatusCode.TooManyRequests),
-            _ => Status(HttpStatusCode.ServiceUnavailable),
-            _ => Status(HttpStatusCode.TooManyRequests),
+            _ => Status(transient),
+            _ => Status(transient),
+            _ => Status(transient),
             EmbeddingsFor);
 
         await Create().EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
 
         _time.Delays.Should().Equal(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public async Task An_empty_text_is_rejected_before_any_request(string? text)
+    {
+        RespondWith(EmbeddingsFor);
+
+        var act = () => Create().EmbedAsync(["text-0", text!], EmbeddingInputType.Document, CancellationToken.None);
+
+        (await act.Should().ThrowAsync<ArgumentException>()).Which.ParamName.Should().Be("texts");
+        _requests.Should().BeEmpty();
     }
 
     [Fact]
