@@ -11,6 +11,9 @@ public sealed class AiConfigurationException(string message) : InvalidOperationE
 /// <summary>Startup checks for <c>Llm:*</c> and <c>Embedding:*</c>. Pure, so each rule is unit-testable.</summary>
 public static class AiConfigurationValidator
 {
+    /// <summary>Voyage's token cap per request for voyage-4 (120K for voyage-4-large).</summary>
+    private const int VoyageMaxTokensPerRequest = 320_000;
+
     /// <summary>Returns every problem found; empty when the configuration is usable. No message contains a key.</summary>
     /// <param name="llm">The bound <c>Llm</c> section.</param>
     /// <param name="embedding">The bound <c>Embedding</c> section.</param>
@@ -53,10 +56,14 @@ public static class AiConfigurationValidator
             errors.Add($"Embedding:MaxTextsPerRequest must be between 1 and {EmbeddingOptions.VoyageMaxTextsPerRequest} (Voyage's limit).");
         }
 
-        if (embedding.MaxTokensPerRequest < 1 || embedding.RequestsPerMinute < 1 || embedding.TokensPerMinute < 1
-            || embedding.RequestTimeoutSeconds < 1)
+        if (embedding.MaxTokensPerRequest is < 1 or > VoyageMaxTokensPerRequest)
         {
-            errors.Add("Embedding:MaxTokensPerRequest, RequestsPerMinute, TokensPerMinute and RequestTimeoutSeconds must be at least 1.");
+            errors.Add($"Embedding:MaxTokensPerRequest must be between 1 and {VoyageMaxTokensPerRequest} (Voyage's limit for voyage-4).");
+        }
+
+        if (embedding.RequestsPerMinute < 1 || embedding.TokensPerMinute < 1 || embedding.RequestTimeoutSeconds < 1)
+        {
+            errors.Add("Embedding:RequestsPerMinute, TokensPerMinute and RequestTimeoutSeconds must be at least 1.");
         }
     }
 

@@ -56,7 +56,7 @@ Matt's decision (8 Dec 2026): for a small project, client-side guards plus GitHu
 
 Disclosed non-Claude tools: Voyage AI (embedding model used by the app at runtime, not for building it). Add any others here as they're used.
 
-Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Open: where the Docker image is hosted for the live URL (free tier).
+Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Local Compose only; a live URL is out of scope (Matt, 9 Dec 2026; see `docs/spec/BACKLOG.md`).
 
 ## Layout
 - `src/ProMoq.Web/`: the one application project (Blazor Interactive Server; serves UI and API). Keep it a single project; split only with a recorded reason
