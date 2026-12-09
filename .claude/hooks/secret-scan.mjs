@@ -20,16 +20,17 @@ const BLOCKED_PATHS = [
 
 const RULES = [
   ['Anthropic API key', /sk-ant-[A-Za-z0-9_-]{20,}/],
-  // Voyage AI doesn't publish its key format; keys seen in the wild start pa-. The setting-name rule below is the backstop.
-  ['Voyage AI API key', /\bpa-(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{30,}/],
-  // A value, not code: needs a digit, and stops at . [ ( so `voyageKey = config["Voyage:ApiKey"]` and `options.Value.ApiKey` pass.
-  ['Voyage AI key setting', /voyage[A-Za-z0-9_]*?(api[_-]?)?key["']?\s*[:=]\s*["']?(?![$<{]|your|changeme|example|placeholder)(?=[^\s"',;#.[(]*\d)[^\s"',;#.[(]{8,}/i],
+  // Voyage AI doesn't publish its key format; keys seen in the wild start pa-. Mixed case is required because URL slugs
+  // (/docs/pa-getting-started-v3) are lower case. The setting-name rule below is the backstop.
+  ['Voyage AI API key', /\bpa-(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*[a-z])[A-Za-z0-9_-]{30,}/],
+  // A value, not code: 20+ characters with a digit, stopping at . [ ( ) ; so config lookups and member access pass.
+  ['Voyage AI key setting', /voyage[A-Za-z0-9_]*?(api[_-]?)?key["']?\s*[:=]\s*["']?(?![$<{]|your|changeme|example|placeholder)(?=[^\s"',;#.[()]*\d)[^\s"',;#.[()]{20,}/i],
   ['Hugging Face token', /\bhf_[A-Za-z0-9]{30,}/],
   ['GitLab token', /\bglpat-[A-Za-z0-9_-]{20,}/],
   ['npm token', /\bnpm_[A-Za-z0-9]{36}\b/],
   ['SendGrid API key', /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/],
   ['Azure shared access key', /SharedAccessKey=[A-Za-z0-9+/=]{30,}/],
-  ['Bearer token', /\bBearer\s+(?![$<{]|[Yy][Oo][Uu][Rr]|[Ee][Xx][Aa][Mm][Pp][Ll][Ee]|[Tt][Oo][Kk][Ee][Nn]\b)[A-Za-z0-9._~+/-]{20,}/],
+  ['Bearer token', /\b[Bb]earer\s+(?![$<{]|[Yy][Oo][Uu][Rr]|[Ee][Xx][Aa][Mm][Pp][Ll][Ee]|[Tt][Oo][Kk][Ee][Nn]\b)[A-Za-z0-9._~+/-]{20,}/],
   ['OpenAI-style API key', /\bsk-(?!ant-)(proj-)?[A-Za-z0-9_-]{20,}/],
   ['GitHub token', /\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})/],
   ['AWS access key', /\b(AKIA|ASIA)[A-Z0-9]{16}\b/],
@@ -56,7 +57,8 @@ const RULES = [
 // Hex strings (hashes, GUIDs), package integrity hashes, data URIs and lock files are skipped as known noise.
 const GENERIC_SKIP_FILES = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|packages\.lock\.json)$|\.(svg|map|min\.js|min\.css)$/i;
 // Only the hash or data itself is removed before tokenising, so a secret elsewhere on the same line is still checked.
-const GENERIC_STRIP = /\bsha(1|256|384|512)-\S+|base64,\S+/gi;
+// Limited to the base64 alphabet: minified JSON or HTML has no spaces, so \S+ would also strip a secret that follows.
+const GENERIC_STRIP = /\bsha(1|256|384|512)-[A-Za-z0-9+/=]+|base64,[A-Za-z0-9+/=]+/gi;
 const entropy = (s) => {
   const counts = {};
   for (const c of s) counts[c] = (counts[c] || 0) + 1;
