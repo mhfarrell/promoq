@@ -291,6 +291,30 @@ public sealed class AttemptResultPageTests : BunitContext
             .Which.Id.Should().Be(summary.GetAttribute("blazor:elementReference"));
     }
 
+    [Fact]
+    public async Task ReturnSurvivesRetry()
+    {
+        var retry = new TaskCompletionSource<AttemptReviewResult>();
+        _review.SetupSequence(r => r.GetAsync(_attemptId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel))
+            .Returns(retry.Task);
+        At($"results/{_attemptId:D}#question-3");
+        var cut = RenderPage();
+        cut.Find("[data-testid=load-error]");
+
+        cut.Find("[data-testid=retry]").Click();
+        cut.Find("[data-testid=loading]");
+        await cut.InvokeAsync(() => retry.SetResult(
+            FoundResult(_attemptId, new AttemptScore(2, 3), Question(1, 0, 0), Question(2, 1, 0), Question(3, 0, 0))));
+
+        // The fragment still applies after a failed first load: question 3 is open and is the last focus target.
+        Questions(cut).Select(q => q.QuerySelector("details")!.HasAttribute("open")).Should().Equal(false, false, true);
+        var summary = Questions(cut)[2].QuerySelector("summary")!;
+        JSInterop.Invocations.Where(i => i.Identifier == "Blazor._internal.domWrapper.focus").Last()
+            .Arguments[0].Should().BeOfType<ElementReference>()
+            .Which.Id.Should().Be(summary.GetAttribute("blazor:elementReference"));
+    }
+
     [Theory]
     [InlineData("#question-9")]
     [InlineData("#question-0")]

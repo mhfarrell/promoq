@@ -38,12 +38,6 @@ public sealed partial class AttemptResult : IDisposable
 
         _loadedFor = AttemptId;
         await LoadAsync();
-
-        // Back from a source ("#question-n"): open that question and move focus to it once it has rendered.
-        // The fragment is parsed to a number; nothing from it is rendered.
-        var requested = ReviewText.QuestionFromFragment(new Uri(Navigation.Uri).Fragment);
-        _returnTo = requested is { } n && _review?.Questions.Any(q => q.Number == n) == true ? n : null;
-        _focus = _returnTo is null ? FocusTarget.None : FocusTarget.Question;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -99,6 +93,16 @@ public sealed partial class AttemptResult : IDisposable
                 AttemptReviewStatus.NotSubmitted => (LoadState.NotSubmitted, null),
                 _ => (LoadState.Error, null),
             };
+
+            // Back from a source ("#question-n"): open that question and move focus to it once it has rendered.
+            // Parsed on every successful load, so a retry after a failed first load still returns to it.
+            // The fragment is parsed to a number; nothing from it is rendered.
+            var requested = ReviewText.QuestionFromFragment(new Uri(Navigation.Uri).Fragment);
+            _returnTo = requested is { } n && _review?.Questions.Any(q => q.Number == n) == true ? n : null;
+            if (_returnTo is not null)
+            {
+                _focus = FocusTarget.Question;
+            }
         }
         catch (OperationCanceledException) when (loading.IsCancellationRequested)
         {
