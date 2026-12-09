@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.18.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
@@ -37,17 +38,13 @@
     <Content Update="package.json;package-lock.json" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
   </ItemGroup>
 
-  <Target Name="TailwindBuild" BeforeTargets="BeforeBuild" Condition="'$(SkipTailwind)' != 'true'"
-          Inputs="@(TailwindSource)"
-          Outputs="$(TailwindOutput)">
+  <Target Name="TailwindBuild" BeforeTargets="BeforeBuild" Condition="'$(SkipTailwind)' != 'true'" Inputs="@(TailwindSource)" Outputs="$(TailwindOutput)">
     <Exec Command="npm ci --no-audit --no-fund" Condition="!Exists('node_modules')" WorkingDirectory="$(MSBuildProjectDirectory)" />
-    <Exec Command="npx --no-install @tailwindcss/cli -i $(TailwindInput) -o $(TailwindOutput) --minify"
-          WorkingDirectory="$(MSBuildProjectDirectory)" />
+    <Exec Command="npx --no-install @tailwindcss/cli -i $(TailwindInput) -o $(TailwindOutput) --minify" WorkingDirectory="$(MSBuildProjectDirectory)" />
   </Target>
 
   <!-- On a clean checkout the generated file didn't exist when wwwroot was globbed, so add it as a static web asset. -->
-  <Target Name="IncludeTailwindOutput" AfterTargets="TailwindBuild" BeforeTargets="BeforeBuild"
-          Condition="'$(_TailwindOutputGlobbed)' != 'true'">
+  <Target Name="IncludeTailwindOutput" AfterTargets="TailwindBuild" BeforeTargets="BeforeBuild" Condition="'$(_TailwindOutputGlobbed)' != 'true'">
     <ItemGroup>
       <Content Include="$(TailwindOutput)" Condition="Exists('$(TailwindOutput)')" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>

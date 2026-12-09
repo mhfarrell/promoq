@@ -26,12 +26,15 @@ public static class AiConfigurationValidator
         var errors = new List<string>();
 
         CheckProvider(errors, llm.Provider, llm.ApiKey,
-            providerVariable: "LLM_PROVIDER", keyVariable: "LLM_API_KEY",
-            realProvider: AiProviderNames.Anthropic, arrivesIn: "E3 (question generation)");
+            providerVariable: "LLM_PROVIDER", keyVariable: "LLM_API_KEY", realProvider: AiProviderNames.Anthropic);
 
         CheckProvider(errors, embedding.Provider, embedding.ApiKey,
-            providerVariable: "EMBEDDING_PROVIDER", keyVariable: "VOYAGE_API_KEY",
-            realProvider: AiProviderNames.Voyage, arrivesIn: null);
+            providerVariable: "EMBEDDING_PROVIDER", keyVariable: "VOYAGE_API_KEY", realProvider: AiProviderNames.Voyage);
+
+        if (AiProviderNames.Is(llm.Provider, AiProviderNames.Anthropic))
+        {
+            CheckClaudeSettings(errors, llm);
+        }
 
         if (AiProviderNames.Is(embedding.Provider, AiProviderNames.Voyage))
         {
@@ -67,10 +70,38 @@ public static class AiConfigurationValidator
         }
     }
 
-    /// <param name="arrivesIn">The epic that brings the real client, or null when it exists.</param>
+    // Configured values are never echoed: they may hold a key pasted into the wrong variable.
+    private static void CheckClaudeSettings(List<string> errors, LlmOptions llm)
+    {
+        if (string.IsNullOrWhiteSpace(llm.Model))
+        {
+            errors.Add("LLM_MODEL is empty. Set it to a Claude model ID, such as claude-opus-5-5.");
+        }
+
+        if (!LlmOptions.Efforts.Any(e => string.Equals(e, llm.Effort?.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            errors.Add($"LLM_EFFORT is not a known effort level. Use one of {string.Join(", ", LlmOptions.Efforts)}.");
+        }
+
+        if (llm.MaxRetries is < 0 or > LlmOptions.MaxRetriesLimit)
+        {
+            errors.Add($"Llm:MaxRetries must be between 0 and {LlmOptions.MaxRetriesLimit}.");
+        }
+
+        if (llm.RequestTimeoutSeconds < 1)
+        {
+            errors.Add("Llm:RequestTimeoutSeconds must be at least 1.");
+        }
+
+        if (llm.MaxTokens is < LlmOptions.MinMaxTokens or > LlmOptions.MaxMaxTokens)
+        {
+            errors.Add($"Llm:MaxTokens must be between {LlmOptions.MinMaxTokens} and {LlmOptions.MaxMaxTokens}.");
+        }
+    }
+
     private static void CheckProvider(
         List<string> errors, string? provider, string? apiKey,
-        string providerVariable, string keyVariable, string realProvider, string? arrivesIn)
+        string providerVariable, string keyVariable, string realProvider)
     {
         if (AiProviderNames.Is(provider, AiProviderNames.Fake))
         {
@@ -90,17 +121,6 @@ public static class AiConfigurationValidator
             errors.Add(
                 $"{providerVariable} is {realProvider} but {keyVariable} is empty. " +
                 $"Set {keyVariable} in .env, or set {providerVariable}={AiProviderNames.Fake}.");
-            return;
         }
-
-        if (arrivesIn is null)
-        {
-            return; // Implemented, with a key.
-        }
-
-        // Never fall back to Fake silently: a real provider that was asked for must be the one that runs.
-        errors.Add(
-            $"{providerVariable}={realProvider} is not available yet: its client arrives in {arrivesIn}. " +
-            $"Set {providerVariable}={AiProviderNames.Fake} for now.");
     }
 }

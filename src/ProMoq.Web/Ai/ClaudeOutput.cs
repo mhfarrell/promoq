@@ -1,0 +1,192 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace ProMoq.Web.Ai;
+
+/// <summary>
+/// The JSON schemas Claude answers in (structured outputs, <c>output_config.format</c>) and their parsers. Model
+/// output is untrusted: it's parsed into data and never run or rendered (S3.2.2 AC3). Output that can't be mapped onto
+/// the contract throws <see cref="QuestionGenerationException"/>; a question that maps but breaks the rules (a repeated
+/// option, a cited ID that wasn't in the input) is returned as-is, for the pipeline's code checks to reject (S3.2.3 AC1).
+/// No exception message carries the output itself.
+/// </summary>
+public static class ClaudeOutput
+{
+    public const string Yes = "yes";
+
+    public const string No = "no";
+
+    /// <summary>The check's problem codes, and the fixed log text each maps to (no model text reaches the log).</summary>
+    public static IReadOnlyDictionary<string, string> CheckProblems { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["none"] = "The check answered no without naming a problem.",
+        ["marked_answer_wrong"] = "The cited passages don't support the marked answer.",
+        ["another_option_correct"] = "Another option is also correct according to the cited passages.",
+        ["not_answerable"] = "The cited passages don't contain enough to decide.",
+    };
+
+    /// <summary>
+    /// The question's shape. Options are an object with exactly the keys A to D, so the schema itself guarantees four
+    /// options and a correct option among them. Cited IDs aren't limited to the input in the schema: a per-request enum
+    /// would recompile the grammar on every call, and the pipeline checks the IDs anyway (S3.2.1 AC3).
+    /// </summary>
+    public static IReadOnlyDictionary<string, JsonElement> QuestionSchema { get; } = Schema(new JsonObject
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject
+        {
+            ["stem"] = new JsonObject { ["type"] = "string", ["description"] = "The question." },
+            ["options"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["A"] = new JsonObject { ["type"] = "string" },
+                    ["B"] = new JsonObject { ["type"] = "string" },
+                    ["C"] = new JsonObject { ["type"] = "string" },
+                    ["D"] = new JsonObject { ["type"] = "string" },
+                },
+                ["required"] = new JsonArray("A", "B", "C", "D"),
+                ["additionalProperties"] = false,
+            },
+            ["correct_option"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("A", "B", "C", "D") },
+            ["explanation"] = new JsonObject { ["type"] = "string", ["description"] = "Why the correct option is right." },
+            ["cited_passage_ids"] = new JsonObject
+            {
+                ["type"] = "array",
+                ["items"] = new JsonObject { ["type"] = "integer" },
+                ["description"] = "The id of every passage that supports the correct answer.",
+            },
+        },
+        ["required"] = new JsonArray("stem", "options", "correct_option", "explanation", "cited_passage_ids"),
+        ["additionalProperties"] = false,
+    });
+
+    /// <summary>The check's shape: a yes or no, and a problem code.</summary>
+    public static IReadOnlyDictionary<string, JsonElement> CheckSchema { get; } = Schema(new JsonObject
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject
+        {
+            ["answer"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(Yes, No) },
+            ["problem"] = new JsonObject
+            {
+                ["type"] = "string",
+                ["enum"] = new JsonArray(CheckProblems.Keys.Select(k => (JsonNode?)k).ToArray()),
+            },
+        },
+        ["required"] = new JsonArray("answer", "problem"),
+        ["additionalProperties"] = false,
+    });
+
+    /// <summary>Maps Claude's question JSON onto <see cref="GeneratedQuestion"/>.</summary>
+    /// <exception cref="QuestionGenerationException">The text isn't JSON in the question's shape.</exception>
+    public static GeneratedQuestion ParseQuestion(string text)
+    {
+        using var document = Parse(text);
+        var root = RequireObject(document.RootElement, "the reply");
+
+        var stem = RequireString(root, "stem");
+        var optionsElement = RequireObject(Require(root, "options"), "options");
+        var options = ClaudePrompts.OptionLetters.Select(letter => RequireString(optionsElement, letter)).ToArray();
+
+        var correctLetter = RequireString(root, "correct_option").Trim();
+        var correctIndex = IndexOf(ClaudePrompts.OptionLetters, correctLetter);
+        if (correctIndex < 0)
+        {
+            throw Invalid("correct_option is not one of A to D");
+        }
+
+        var explanation = RequireString(root, "explanation");
+
+        var citedElement = Require(root, "cited_passage_ids");
+        if (citedElement.ValueKind != JsonValueKind.Array)
+        {
+            throw Invalid("cited_passage_ids is not an array");
+        }
+
+        var cited = new List<long>(citedElement.GetArrayLength());
+        foreach (var id in citedElement.EnumerateArray())
+        {
+            if (id.ValueKind != JsonValueKind.Number || !id.TryGetInt64(out var value))
+            {
+                throw Invalid("cited_passage_ids holds something other than whole numbers");
+            }
+
+            cited.Add(value);
+        }
+
+        return new GeneratedQuestion(stem, options, correctIndex, explanation, cited);
+    }
+
+    /// <summary>Maps Claude's check JSON onto <see cref="QuestionCheck"/>. A fail's reason is fixed text, never model output.</summary>
+    /// <exception cref="QuestionGenerationException">The text isn't JSON in the check's shape.</exception>
+    public static QuestionCheck ParseCheck(string text)
+    {
+        using var document = Parse(text);
+        var root = RequireObject(document.RootElement, "the reply");
+
+        var answer = RequireString(root, "answer").Trim();
+        var problem = RequireString(root, "problem").Trim();
+        if (!CheckProblems.TryGetValue(problem, out var reason))
+        {
+            throw Invalid("problem is not a known code");
+        }
+
+        return answer switch
+        {
+            Yes => QuestionCheck.Pass,
+            No => QuestionCheck.Fail(reason),
+            _ => throw Invalid("answer is neither yes nor no"),
+        };
+    }
+
+    private static JsonDocument Parse(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw Invalid("the reply has no text");
+        }
+
+        try
+        {
+            return JsonDocument.Parse(text);
+        }
+        catch (JsonException)
+        {
+            // The JsonException isn't kept: its message can quote the text.
+            throw Invalid("the reply is not valid JSON");
+        }
+    }
+
+    private static JsonElement Require(JsonElement parent, string name) =>
+        parent.TryGetProperty(name, out var value) ? value : throw Invalid($"{name} is missing");
+
+    private static JsonElement RequireObject(JsonElement element, string what) =>
+        element.ValueKind == JsonValueKind.Object ? element : throw Invalid($"{what} is not an object");
+
+    private static string RequireString(JsonElement parent, string name)
+    {
+        var value = Require(parent, name);
+        return value.ValueKind == JsonValueKind.String ? value.GetString()! : throw Invalid($"{name} is not a string");
+    }
+
+    private static int IndexOf(IReadOnlyList<string> values, string value)
+    {
+        for (var i = 0; i < values.Count; i++)
+        {
+            if (string.Equals(values[i], value, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static QuestionGenerationException Invalid(string problem) =>
+        new($"Claude's output can't be used: {problem}.");
+
+    private static Dictionary<string, JsonElement> Schema(JsonObject schema) =>
+        schema.ToDictionary(p => p.Key, p => JsonSerializer.SerializeToElement(p.Value));
+}

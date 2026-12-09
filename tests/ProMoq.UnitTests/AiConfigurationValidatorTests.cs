@@ -99,12 +99,58 @@ public class AiConfigurationValidatorTests
         Errors(llm, new EmbeddingOptions()).Should().ContainSingle().Which.Should().NotContain(pasted);
     }
 
-    [Fact]
-    public void S1_2_1_Config_Given_Anthropic_with_a_key_then_it_fails_as_not_available_yet_and_never_echoes_the_key()
+    [Theory]
+    [InlineData("Anthropic", "medium")]
+    [InlineData(" anthropic ", "low")]
+    [InlineData("Anthropic", "High")]
+    [InlineData("Anthropic", " xhigh ")]
+    [InlineData("Anthropic", "max")]
+    public void Given_Anthropic_with_a_key_and_a_known_effort_then_the_configuration_is_valid(string provider, string effort)
     {
-        var error = Errors(new LlmOptions { Provider = "Anthropic", ApiKey = SampleKey }).Should().ContainSingle().Subject;
+        Errors(new LlmOptions { Provider = provider, ApiKey = SampleKey, Effort = effort }).Should().BeEmpty();
+    }
 
-        error.Should().Contain("LLM_PROVIDER").And.Contain("not available yet").And.NotContain(SampleKey);
+    [Theory]
+    [InlineData("")]
+    [InlineData("medium-ish")]
+    [InlineData("none")]
+    public void Given_Anthropic_with_an_unknown_effort_then_the_error_names_LLM_EFFORT(string effort)
+    {
+        var pasted = effort + "-" + SampleKey;
+
+        var error = Errors(new LlmOptions { Provider = "Anthropic", ApiKey = SampleKey, Effort = pasted })
+            .Should().ContainSingle().Subject;
+
+        error.Should().Contain("LLM_EFFORT").And.Contain("medium").And.NotContain(pasted).And.NotContain(SampleKey);
+    }
+
+    [Theory]
+    [InlineData(-1, 300, 16000, "MaxRetries")]
+    [InlineData(6, 300, 16000, "MaxRetries")]
+    [InlineData(2, 0, 16000, "RequestTimeoutSeconds")]
+    [InlineData(2, 300, 1023, "MaxTokens")]
+    [InlineData(2, 300, 128001, "MaxTokens")]
+    public void Given_Anthropic_with_unusable_limits_then_it_is_an_error(int retries, int timeout, int maxTokens, string setting)
+    {
+        var llm = new LlmOptions
+        {
+            Provider = "Anthropic", ApiKey = SampleKey, MaxRetries = retries, RequestTimeoutSeconds = timeout, MaxTokens = maxTokens,
+        };
+
+        Errors(llm).Should().ContainSingle().Which.Should().Contain(setting);
+    }
+
+    [Fact]
+    public void Given_Anthropic_with_no_model_then_the_error_names_LLM_MODEL()
+    {
+        Errors(new LlmOptions { Provider = "Anthropic", ApiKey = SampleKey, Model = " " })
+            .Should().ContainSingle().Which.Should().Contain("LLM_MODEL");
+    }
+
+    [Fact]
+    public void Given_Fake_then_Claude_settings_are_not_checked()
+    {
+        Errors(new LlmOptions { Effort = "unknown", MaxRetries = -1, MaxTokens = 0 }).Should().BeEmpty();
     }
 
     [Theory]

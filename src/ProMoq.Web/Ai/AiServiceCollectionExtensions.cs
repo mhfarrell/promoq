@@ -19,13 +19,20 @@ public static partial class AiServiceCollectionExtensions
         services.AddOptions<LlmOptions>().Bind(configuration.GetSection(LlmOptions.SectionName));
         services.AddOptions<EmbeddingOptions>().Bind(configuration.GetSection(EmbeddingOptions.SectionName));
 
-        // The Claude client arrives in E3. Until then anything but Fake throws: never a silent fallback.
+        AddClaude(services);
+
+        // Never a silent fallback: an unknown provider throws instead of running the Fake.
         services.AddSingleton<IQuestionGenerator>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<LlmOptions>>().Value;
-            return AiProviderNames.Is(options.Provider, AiProviderNames.Fake)
-                ? new FakeQuestionGenerator()
-                : throw NotAvailable("LLM_PROVIDER", AiProviderNames.Fake);
+            if (AiProviderNames.Is(options.Provider, AiProviderNames.Fake))
+            {
+                return new FakeQuestionGenerator();
+            }
+
+            return AiProviderNames.Is(options.Provider, AiProviderNames.Anthropic)
+                ? ActivatorUtilities.CreateInstance<AnthropicQuestionGenerator>(sp)
+                : throw NotAvailable("LLM_PROVIDER", $"{AiProviderNames.Fake} or {AiProviderNames.Anthropic}");
         });
 
         AddVoyage(services);
@@ -47,6 +54,23 @@ public static partial class AiServiceCollectionExtensions
 
         return services;
     }
+
+    private static void AddClaude(IServiceCollection services)
+    {
+        // The SDK sends through this named client, one per call from the singleton generator.
+        services.AddHttpClient(AnthropicQuestionGenerator.HttpClientName, client =>
+            {
+                // The SDK enforces LlmOptions.RequestTimeoutSeconds per attempt and retries on timeout; HttpClient's own
+                // 100 s default would cut a long answer short, outside the SDK's control.
+                client.Timeout = Timeout.InfiniteTimeSpan;
+                client.MaxResponseContentBufferSize = MaxClaudeResponseBytes;
+            })
+            // The key travels in a request header: keep every header value out of the HttpClient logs.
+            .RedactLoggedHeaders(_ => true);
+    }
+
+    // A reply is bounded by max_tokens (16K tokens by default is well under 1 MB of JSON).
+    private const long MaxClaudeResponseBytes = 8L * 1024 * 1024;
 
     private static void AddVoyage(IServiceCollection services)
     {
