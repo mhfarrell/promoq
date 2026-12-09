@@ -21,8 +21,6 @@ C# / ASP.NET Core API, Blazor UI with Tailwind, PostgreSQL via EF Core. Delivery
 - CI must stay green: build, test, lint and the secret scan.
 - Config and secrets come from the environment; document any new variable in the README.
 - Add tests at the level that proves the behaviour (unit for logic, integration for API contracts).
-- Shell (Windows, Git Bash): in a worktree-isolated run, send one simple command per call from the worktree root. No `cd … &&` chains, heredocs piped into interpreters, or scripts with computed paths: the isolation check refuses them. Create and change files with Write/Edit. Prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1` (Git Bash rewrites the colon path).
-- Test names: the story and criterion plus at most about six words (`S1_1_2_AC3_Api_error_is_problem_details`). Longer snake_case names trip the secret scan's high-entropy rule; so do password- or key-like literals, even in test connection strings.
 
 ## Review mode
 When the prompt says you are reviewing, do not edit files. Report findings in the format the calling skill gives you. Focus on: contract mismatches between layers, data flow and validation gaps, error propagation, security at boundaries (uploads, auth, model output), Dockerfile, Kubernetes and workflow mistakes (secrets in manifests, missing probes or limits, unpinned actions), and anything that would break the zero-cost or one-command-setup promise.
