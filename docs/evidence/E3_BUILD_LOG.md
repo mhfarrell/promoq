@@ -76,7 +76,7 @@ Branch `feat/e3-question-generation`, from `dev` at `fe5b7f3`.
 - **H4:** no filter on seed quality, so index pages and captions can become seeds.
 - **H5:** no live call has run, so the fallback beta is unverified.
 - **Recommended live smoke test:** one 5-question mock with real keys before E4 relies on Claude output. Record whether the API accepts the schema, effort and fallback beta, the spread of correct-answer positions, the share of questions citing the seed, and any max_tokens stops.
-- **C2, proposed AC for Matt:** the correct option's position is never shuffled. The Fake always answers A, and Claude's position skew is unmeasured, so measure it in the smoke test. Shuffling at store time needs no migration.
+- **C2: done (Matt, 9 Dec 2026).** S3.2.3 AC5: options are shuffled with a seeded permutation after the code checks and before the Claude check, and the correct index is remapped. The live smoke test should still record the position spread.
 - **RC2:** a run cut short by a store error (or a restart) ends Ready with Passed + Rejected < Requested, and the page doesn't say it stopped early. Pair it with the F6 rider in E4.
 - **R5:** the SQL-shape test proves `RelatedQuery`, not that `FindRelatedAsync` uses it.
 - **Focus loss on `RetryLoadAsync`'s "Try again"** (existed before E3, the same pattern as R2).
@@ -100,7 +100,7 @@ See `docs/evidence/reviews/2026-12-09-e3-question-generation.md`.
   | F14, F16, F17, F18, F19, F24 | Test gaps | As listed in the review |
   | F10, F11, F23 | Docs | — |
 
-- **Deferred:** F8, C2 (proposed AC), C3 and H1–H5 (see Known limits). **Rejected:** F4, F25.
+- **Deferred:** F8, C3 and H1–H5 (see Known limits). **Rejected:** F4, F25.
 - **Re-check** of the fix commits (`590aea0..0b815ea`, one round): approve with fixes, no further round. The team lead downgraded R1 and R2 to low.
   - Fixed at `6bd9657`: R1 (the reset warning "deletes all documents and mocks"), R2 and R6 (stopped state announced, focus kept, first-failure logging tested), RC1 (neutral `NonePassed`), and R3 and R4 (this log).
   - Deferred: R5 and RC2.
