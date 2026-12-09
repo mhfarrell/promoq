@@ -18,6 +18,7 @@ public partial class ErrorReferenceLoggingTests(PostgresAppFactory factory)
 {
     private const string ApiThrowPath = "/api/test/throw";
     private const string PageThrowPath = "/test/throw-page";
+    private const string ThrownMessage = "test failure";
 
     // ApiExceptionHandler is internal to the app; its log category is its full type name.
     private const string HandlerCategory = "ProMoq.Web.Infrastructure.ApiExceptionHandler";
@@ -54,7 +55,10 @@ public partial class ErrorReferenceLoggingTests(PostgresAppFactory factory)
         match.Success.Should().BeTrue("the Error page shows a reference");
         var reference = WebUtility.HtmlDecode(match.Groups[1].Value);
         reference.Should().NotBeNullOrWhiteSpace();
-        logs.Entries.Should().Contain(e => e.StartsWith(HandlerCategory, StringComparison.Ordinal) && e.Contains(reference));
+        logs.Entries.Should().Contain(
+            e => e.StartsWith(HandlerCategory, StringComparison.Ordinal) && e.Contains(reference)
+                && e.Contains(nameof(InvalidOperationException)) && e.Contains(ThrownMessage),
+            "the entry with the reference must also carry the exception, so one log line has both");
     }
 
     [GeneratedRegex("quote this reference: <code[^>]*>([^<]+)</code>")]
@@ -76,7 +80,7 @@ public partial class ErrorReferenceLoggingTests(PostgresAppFactory factory)
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
             next(app);
-            app.Map(path, branch => branch.Run(_ => throw new InvalidOperationException("test failure")));
+            app.Map(path, branch => branch.Run(_ => throw new InvalidOperationException(ThrownMessage)));
         };
     }
 }
