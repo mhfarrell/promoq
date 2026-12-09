@@ -1,0 +1,109 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using FluentAssertions;
+
+namespace ProMoq.IntegrationTests;
+
+/// <summary>S1.1.2 AC1 and AC4, on the server-rendered HTML and CSS of the real app.</summary>
+[Collection(PostgresAppCollection.Name)]
+public partial class AppShellTests(PostgresAppFactory factory)
+{
+    private static readonly (string Text, string Href)[] NavLinks =
+        [("Library", "library"), ("New mock", "mocks/new"), ("Results", "results")];
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/library")]
+    [InlineData("/mocks/new")]
+    [InlineData("/results")]
+    public async Task S1_1_2_AC1_Given_the_app_is_running_when_I_open_a_page_then_I_see_the_navigation(string path)
+    {
+        var nav = MainNav(await GetHtmlAsync(path));
+
+        Anchors(nav).Select(a => (a.Text, a.Href)).Should().Equal(NavLinks);
+    }
+
+    [Theory]
+    [InlineData("/library", "Library")]
+    [InlineData("/mocks/new", "New mock")]
+    [InlineData("/results", "Results")]
+    public async Task S1_1_2_AC1_Each_nav_destination_is_a_placeholder_page_and_its_link_is_current(string path, string heading)
+    {
+        var html = await GetHtmlAsync(path);
+
+        html.Should().Contain($"<h1 class=\"mb-4\">{heading}</h1>").And.Contain("Coming soon");
+        Anchors(MainNav(html)).Should().ContainSingle(a => a.Tag.Contains("aria-current=\"page\""))
+            .Which.Text.Should().Be(heading);
+    }
+
+    [Fact]
+    public async Task S1_1_2_AC4_Given_a_keyboard_user_then_every_nav_link_is_an_anchor_in_the_tab_order()
+    {
+        var anchors = Anchors(MainNav(await GetHtmlAsync("/")));
+
+        anchors.Should().HaveCount(NavLinks.Length);
+        anchors.Should().OnlyContain(a => !string.IsNullOrEmpty(a.Href), "an <a> without href isn't focusable");
+        anchors.Should().OnlyContain(a => !a.Tag.Contains("tabindex") && !a.Tag.Contains("disabled") && !a.Tag.Contains("aria-hidden"),
+            "nothing takes a link out of the tab order");
+    }
+
+    [Fact]
+    public async Task S1_1_2_AC4_Given_a_keyboard_user_then_each_nav_link_has_a_visible_focus_style_in_the_served_CSS()
+    {
+        var html = await GetHtmlAsync("/");
+        var focusClasses = Anchors(MainNav(html))
+            .Select(a => ClassAttribute().Match(a.Tag).Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Where(c => c.StartsWith("focus-visible:", StringComparison.Ordinal)).ToHashSet())
+            .ToList();
+        focusClasses.Should().OnlyContain(set => set.SetEquals(focusClasses[0]), "every link has the same focus style");
+        focusClasses[0].Should().Contain(["focus-visible:outline-solid", "focus-visible:outline-2"]);
+
+        var cssHref = StylesheetHrefs().Matches(html).Select(m => m.Groups[1].Value)
+            .Should().ContainSingle(href => href.StartsWith("css/app.", StringComparison.Ordinal), "App.razor links the Tailwind build").Subject;
+        using var client = factory.CreateClient();
+        var css = await client.GetStringAsync(cssHref);
+
+        // Each focus class on the links has a :focus-visible rule in the stylesheet the page loads.
+        foreach (var cls in focusClasses[0])
+        {
+            var selector = "." + Regex.Replace(cls, @"[:\[\](),.#%]", @"\$0") + ":focus-visible";
+            css.Should().Contain(selector, $"the {cls} utility is built");
+        }
+        css.Should().MatchRegex(@"\.focus-visible\\:outline-solid:focus-visible\{[^}]*outline-style:solid");
+    }
+
+    private async Task<string> GetHtmlAsync(string path)
+    {
+        using var client = factory.CreateClient();
+        var response = await client.GetAsync(path);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    private static string MainNav(string html)
+    {
+        var match = MainNavElement().Match(html);
+        match.Success.Should().BeTrue("the page has a <nav aria-label=\"Main\"> landmark");
+        return match.Value;
+    }
+
+    private static List<(string Tag, string Href, string Text)> Anchors(string html) =>
+        AnchorTag().Matches(html)
+            .Select(m => (m.Groups["tag"].Value, m.Groups["href"].Value, WebUtility.HtmlDecode(Tags().Replace(m.Groups["body"].Value, "")).Trim()))
+            .ToList();
+
+    [GeneratedRegex("""<nav aria-label="Main".*?</nav>""", RegexOptions.Singleline)]
+    private static partial Regex MainNavElement();
+
+    [GeneratedRegex("""(?<tag><a\b[^>]*?\bhref="(?<href>[^"]*)"[^>]*>)(?<body>.*?)</a>""", RegexOptions.Singleline)]
+    private static partial Regex AnchorTag();
+
+    [GeneratedRegex("<[^>]+>")]
+    private static partial Regex Tags();
+
+    [GeneratedRegex("""\bclass="([^"]*)"(?=[\s>/])""")]
+    private static partial Regex ClassAttribute();
+
+    [GeneratedRegex("""<link rel="stylesheet" href="([^"]+)"(?=[\s>/])""")]
+    private static partial Regex StylesheetHrefs();
+}

@@ -1,0 +1,17 @@
+@inherits ErrorBoundaryBase
+
+@if (CurrentException is null)
+{
+    @ChildContent
+}
+else
+{
+    @* Fixed copy only: nothing from the exception reaches the page. The details are in the log. *@
+    <div role="alert" class="my-4" data-testid="error-boundary">
+        <FluentMessageBar Intent="MessageBarIntent.Error" Layout="MessageBarLayout.MultiLine" AllowDismiss="false"
+                          Title="Something went wrong">
+            This part of the page couldn't be shown. Try again, or pick another page from the navigation.
+        </FluentMessageBar>
+        <FluentButton Class="mt-2" Appearance="ButtonAppearance.Outline" OnClick="Recover">Try again</FluentButton>
+    </div>
+}
