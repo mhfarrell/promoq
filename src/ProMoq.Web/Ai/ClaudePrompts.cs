@@ -24,15 +24,15 @@ public static class ClaudePrompts
     public static IReadOnlyList<string> OptionLetters { get; } = ["A", "B", "C", "D"];
 
     /// <summary>
-    /// Longest stem, option and explanation, in characters after trimming. They mirror the pipeline's code checks
-    /// (<c>Mocks/QuestionValidator</c>), which reject anything longer: keep the two in step. Structured outputs can't
-    /// enforce string lengths (<c>maxLength</c> isn't supported), so the prompt and the schema descriptions ask for them.
+    /// Longest stem, option and explanation, in characters after trimming: the pipeline's code checks
+    /// (<see cref="Mocks.QuestionValidator"/>) reject anything longer, so these are taken from there. Structured outputs
+    /// can't enforce string lengths (<c>maxLength</c> isn't supported), so the prompt and the schema descriptions ask.
     /// </summary>
-    public const int MaxStemLength = 2_000;
+    public const int MaxStemLength = Mocks.QuestionValidator.MaxStemLength;
 
-    public const int MaxOptionLength = 500;
+    public const int MaxOptionLength = Mocks.QuestionValidator.MaxOptionLength;
 
-    public const int MaxExplanationLength = 4_000;
+    public const int MaxExplanationLength = Mocks.QuestionValidator.MaxExplanationLength;
 
     private const string UntrustedMaterialRule =
         $"""
