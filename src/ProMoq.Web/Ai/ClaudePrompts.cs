@@ -51,7 +51,8 @@ public static class ClaudePrompts
         - Base it on the first passage (the seed). Use the other passages only where they state the same fact or add to it.
         - Give four options, A to D, none empty, and all different even ignoring letter case and surrounding spaces. Exactly one is correct according to the passages; the other three are plausible but clearly wrong according to the passages.
         - The correct answer must be stated in, or directly supported by, the passages. Don't rely on outside knowledge.
-        - The explanation says briefly why the correct option is right, using only the passages.
+        - Never write options such as "all of the above" or "none of the above", or any option that refers to other options: the options are shuffled before use.
+        - The explanation says briefly why the correct option is right, using only the passages. It names the answer by its content and never refers to option letters or positions (such as "option A" or "the first option").
         - Keep within these lengths, or the question is thrown away: the stem at most {MaxStemLength} characters, each option at most {MaxOptionLength}, the explanation at most {MaxExplanationLength}.
         - cited_passage_ids lists the id of every passage that supports the correct answer: at least one, and only ids from the <{PassageTag}> tags.
         - Write plain text, with no HTML or Markdown. Write &, < and > as themselves, not escaped.

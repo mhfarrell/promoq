@@ -8,8 +8,9 @@ public sealed class FakeQuestionGenerator : IQuestionGenerator
 {
     public const string Stem = "[Fake question] Which option is supported by the cited passages?";
 
-    public const string Explanation = "[Fake question] Canned explanation: the first option is always the correct one.";
+    public const string Explanation = "[Fake question] Canned explanation: the supported statement is the correct one.";
 
+    /// <summary>The correct index as generated; the pipeline shuffles the options before storing them (S3.2.3).</summary>
     public const int CorrectOptionIndex = 0;
 
     /// <summary>Cites the seed passage, plus the next distinct passage if there is one.</summary>

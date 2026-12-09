@@ -49,9 +49,68 @@ public class MockBuilderTests
         (_store.Generated, _store.Passed, _store.Rejected).Should().Be((5, 5, 0));
         _store.Saved.Select(s => s.Number).Should().BeEquivalentTo([1, 2, 3, 4, 5]);
         _store.Saved.Should().OnlyContain(s => s.Question.CitedPassageIds.Count == 2);
-        _store.Saved.Should().OnlyContain(
-            s => s.Question.CorrectOptionIndex == 2 && s.Question.Options[2] == "Gamma",
-            "the marked answer and the option order are saved as generated");
+        _store.Saved.Should().AllSatisfy(s =>
+        {
+            var seed = s.Question.CitedPassageIds[0];
+            s.Question.Options.Should().Equal(ExpectedOptions(seed), "the shuffled order for this seed is saved");
+            s.Question.Options[s.Question.CorrectOptionIndex].Should().Be("Gamma", "the marked answer follows its text");
+        });
+    }
+
+    [Fact]
+    public async Task S3_2_3_AC5_Check_sees_saved()
+    {
+        var checkedBySeed = new Dictionary<long, GeneratedQuestion>();
+        _generator.Setup(g => g.CheckAsync(
+                It.IsAny<GeneratedQuestion>(), It.IsAny<IReadOnlyList<SourcePassage>>(), It.IsAny<CancellationToken>()))
+            .Callback((GeneratedQuestion q, IReadOnlyList<SourcePassage> _, CancellationToken _) =>
+            {
+                lock (checkedBySeed)
+                {
+                    checkedBySeed.Add(q.CitedPassageIds[0], q);
+                }
+            })
+            .ReturnsAsync(QuestionCheck.Pass);
+
+        await Build();
+
+        checkedBySeed.Should().HaveCount(5);
+        checkedBySeed.Should().AllSatisfy(pair =>
+            pair.Value.Options.Should().Equal(ExpectedOptions(pair.Key), "the check gets the shuffled question"));
+        _store.Saved.Should().HaveCount(5).And.AllSatisfy(s =>
+            s.Question.Should().BeSameAs(checkedBySeed[s.Question.CitedPassageIds[0]], "the checked question is the one saved"));
+        checkedBySeed.Values.Select(q => q.CorrectOptionIndex).Distinct().Should().HaveCountGreaterThan(1);
+    }
+
+    [Fact]
+    public async Task S3_2_3_AC5_Seed_repeats_saved()
+    {
+        await Build();
+        var first = SavedOrders();
+        _store = new InMemoryMockStore(requested: 5);
+
+        await Build();
+
+        SavedOrders().Should().BeEquivalentTo(first, "a seeded source repeats every option order");
+    }
+
+    private Dictionary<long, string> SavedOrders() =>
+        _store.Saved.ToDictionary(s => s.Question.CitedPassageIds[0], s => string.Join('|', s.Question.Options));
+
+    /// <summary>
+    /// The options <see cref="Question"/> gets for <paramref name="seed"/> with the default source (<c>Random(1)</c>):
+    /// the stub retriever draws nothing, so seed <c>n</c> gets the <c>n</c>th permutation, in seed order.
+    /// </summary>
+    private static IReadOnlyList<string> ExpectedOptions(long seed)
+    {
+        var random = new Random(1);
+        int[] order = [];
+        for (var i = 1; i <= seed; i++)
+        {
+            order = OptionShuffle.Draw(random);
+        }
+
+        return OptionShuffle.Apply(Question(seed, seed + RelatedOffset), order).Options;
     }
 
     [Fact]

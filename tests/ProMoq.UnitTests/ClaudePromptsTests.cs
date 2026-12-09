@@ -122,6 +122,15 @@ public partial class ClaudePromptsTests
     }
 
     [Fact]
+    public void S3_2_3_AC5_Prompt_rules()
+    {
+        ClaudePrompts.GenerationSystemPrompt.Should()
+            .Contain("never refers to option letters or positions")
+            .And.Contain("\"all of the above\" or \"none of the above\"")
+            .And.Contain("the options are shuffled before use");
+    }
+
+    [Fact]
     public void S3_2_3_AC1_Schema_states_lengths_in_descriptions()
     {
         var schema = System.Text.Json.JsonSerializer.Serialize(ClaudeOutput.QuestionSchema);
