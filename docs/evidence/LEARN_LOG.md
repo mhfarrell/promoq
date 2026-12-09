@@ -111,3 +111,7 @@ One bounded re-check of the fix commit follows.
 - **Low:** `specialist-review` said its labels decide even for escalated findings. Fix: escalated findings get the team lead's final call (at `xhigh`).
 
 One bounded re-check of the fix commit follows.
+
+**Re-check (PR #15):** approve with fixes, two lows, both fixed with no further round under the cap.
+- Step 2's single-reviewer pick still applied to multi-area re-checks. Step 2 now says to launch one agent per area, classified with its table.
+- The final call in a `deep-review` re-check wasn't mentioned. It now says the team lead decides there too.
