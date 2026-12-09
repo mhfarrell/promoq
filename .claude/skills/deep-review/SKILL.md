@@ -34,7 +34,7 @@ Split work into **slices** of about 400 changed lines or 12 files, keeping files
 | `ui-developer` | UI files | one per UI slice; none if there are no UI files |
 | `dotnet-developer` | .NET files | one per .NET slice; none if there are no .NET files |
 | `fullstack-developer` | Rest files, plus the full file list so it can judge the change end to end | one per Rest slice; at least one |
-| `tester` | the whole change, judged against the tests in it and the existing suite | one per ~800 changed lines; at least one |
+| `tester` | the whole change, judged against the tests in it and the existing suite | one per ~800 changed lines of UI and .NET code (test, docs and Rest lines don't count); at least one |
 
 Cap the first pass at **6 agents**. If the split would need more, make the slices bigger rather than adding agents, and tell the user the change is large enough to be worth splitting into smaller PRs.
 
