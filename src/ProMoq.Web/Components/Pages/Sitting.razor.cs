@@ -32,6 +32,8 @@ public sealed partial class Sitting : IDisposable
     private string? _saveError;
     private string? _submitError;
     private bool _lockedNotice;
+    // A queued save already found the attempt locked and started a reload; later Locked results mustn't start another.
+    private bool _lockedReload;
     private bool _confirming;
     private int _confirmCount;
     private bool _submitting;
@@ -146,6 +148,7 @@ public sealed partial class Sitting : IDisposable
         _saveError = null;
         _submitError = null;
         _lockedNotice = false;
+        _lockedReload = false;
         _confirming = false;
         _shown.Clear();
         _saved.Clear();
@@ -265,12 +268,14 @@ public sealed partial class Sitting : IDisposable
                 _saved[number] = option;
                 break;
             case SaveAnswerOutcome.Locked:
-                // An earlier queued save already reloaded the locked attempt; reload and announce once.
-                if (_view is { Submitted: true })
+                // An earlier queued save already reloaded the locked attempt, or is still reloading it; reload and
+                // announce once.
+                if (_lockedReload || _view is { Submitted: true })
                 {
                     return;
                 }
 
+                _lockedReload = true;
                 await ReloadLockedAsync(attemptId);
                 break;
             default:
