@@ -57,7 +57,7 @@ public partial class ErrorReferenceLoggingTests(PostgresAppFactory factory)
         logs.Entries.Should().Contain(e => e.StartsWith(HandlerCategory, StringComparison.Ordinal) && e.Contains(reference));
     }
 
-    [GeneratedRegex("quote this reference: <code>([^<]+)</code>")]
+    [GeneratedRegex("quote this reference: <code[^>]*>([^<]+)</code>")]
     private static partial Regex ReferencePattern();
 
     /// <summary>
