@@ -1,6 +1,6 @@
 namespace ProMoq.Web.Data;
 
-/// <summary>An uploaded study PDF. Deleting one removes its passages; mocks keep their questions (backlog D4, S2.3.1).</summary>
+/// <summary>An uploaded study PDF. Deletion is planned in S2.3.1 (backlog D4, reversed 9 Dec 2026); passages cascade from it.</summary>
 public class Document
 {
     /// <summary>Longest stored display name, in characters.</summary>

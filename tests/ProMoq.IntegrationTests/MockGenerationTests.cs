@@ -60,6 +60,18 @@ public class MockGenerationTests(PostgresAppFactory factory)
     }
 
     [Fact]
+    [Trait("Story", "S3.2.5 AC1")]
+    public async Task S3_2_5_AC1_No_credit_stored()
+    {
+        using var host = factory.WithMockHost(new StubRetriever(9_500_000), new NoCreditGenerator());
+
+        var id = await host.Services.StartMockAsync(5);
+        var progress = await host.Services.WaitForAsync(id);
+
+        progress.Should().BeEquivalentTo(new { Status = MockStatus.Failed, Generated = 0, Passed = 0, Rejected = 5, FailureReason = MockMessages.NoCredit });
+    }
+
+    [Fact]
     [Trait("Story", "S3.2.4 AC1")]
     public async Task S3_2_4_AC1_Progress_is_readable_while_generating()
     {
@@ -246,4 +258,18 @@ internal sealed class ScriptedGenerator(long @base, long[] failCheck, long inven
     public Task<QuestionCheck> CheckAsync(
         GeneratedQuestion question, IReadOnlyList<SourcePassage> citedPassages, CancellationToken cancellationToken) =>
         Task.FromResult(failCheck.Contains(citedPassages[0].Id - @base) ? QuestionCheck.Fail("not supported") : QuestionCheck.Pass);
+}
+
+/// <summary>Every call fails as Claude does when the account's credit balance is too low (S3.2.5).</summary>
+internal sealed class NoCreditGenerator : IQuestionGenerator
+{
+    public Task<GeneratedQuestion> GenerateAsync(IReadOnlyList<SourcePassage> passages, CancellationToken cancellationToken) =>
+        Task.FromException<GeneratedQuestion>(Failure());
+
+    public Task<QuestionCheck> CheckAsync(
+        GeneratedQuestion question, IReadOnlyList<SourcePassage> citedPassages, CancellationToken cancellationToken) =>
+        Task.FromException<QuestionCheck>(Failure());
+
+    private static QuestionGenerationException Failure() =>
+        new("The Claude API call failed (status 400).", null, GenerationFailureCause.NoCredit);
 }

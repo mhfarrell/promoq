@@ -30,6 +30,19 @@ public sealed class MainLayoutTests : BunitContext
         cut.Markup.Should().Contain("Healthy page").And.NotContain("Something went wrong").And.NotContain(Sentinel);
     }
 
+    [Fact]
+    public void S6_3_1_Layout_landmarks()
+    {
+        var cut = Render<MainLayout>(p => p.Add(l => l.Body, Page<HealthyPage>()));
+
+        // One banner (the app header, not inside main), one main holding the page, and the labelled nav.
+        cut.FindAll("header").Should().ContainSingle()
+            .Which.QuerySelector("nav[aria-label=Main]").Should().NotBeNull();
+        cut.FindAll("main").Should().ContainSingle()
+            .Which.TextContent.Should().Contain("Healthy page");
+        cut.Find("header a.app-brand").GetAttribute("href").Should().Be("");
+    }
+
     private static RenderFragment Page<TPage>() where TPage : IComponent => builder =>
     {
         builder.OpenComponent<TPage>(0);

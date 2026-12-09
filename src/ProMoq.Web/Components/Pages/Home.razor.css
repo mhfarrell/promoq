@@ -1,0 +1,21 @@
+/* Unlayered so these beat Fluent's unlayered heading sizes (Tailwind text-* utilities would lose). */
+h2.home-heading {
+    font-size: var(--fontSizeBase500);
+    line-height: var(--lineHeightBase500);
+    font-weight: var(--fontWeightSemibold);
+}
+
+h3.home-card-title {
+    font-size: var(--fontSizeBase400);
+    line-height: var(--lineHeightBase400);
+    font-weight: var(--fontWeightSemibold);
+}
+
+/* Fluent's unlayered .fluent-card sets height: fit-content, which stops the li's flex stretch; equal-height cards per row. */
+li ::deep .fluent-card {
+    height: auto;
+}
+
+p.home-card-blurb {
+    color: var(--colorNeutralForeground2);
+}

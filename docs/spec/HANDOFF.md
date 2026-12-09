@@ -37,7 +37,7 @@ A live run with real keys on a separate Compose project, `docker compose -p prom
      - (c) Detect Voyage's "no payment method" message and say so.
    - **Licensing:** Harrison's is a copyrighted 2025 textbook. That's fine as a user's own study material, but it must not be used in the demo, the evals or committed evidence (CLAUDE.md: only Gray's 1918 or Wikipedia).
 2. **Claude API errors are logged as a bare status.** The 400 for "credit balance too low" only showed as "status 400", and the mock's failure text pointed at the key, model and effort settings. Log Anthropic's error type and message (API text, never model output), and give the user a message about billing or credit when that's the cause. `AnthropicQuestionGenerator.SendAsync`.
-3. **Document deletion (Matt is considering it).** This reverses decision D4 ("no document deletion"), so record the change in the backlog's decisions table first. The review side already handles it: `MockQuestionSource.PassageId` has no foreign key, so deleted passages show "source removed" (S5.1.2 AC3). It needs:
+3. **Document deletion (decided, 9 Dec 2026).** D4 is reversed and recorded in the backlog's decisions table; build it as story S2.3.1 (deleting a Pending or Processing document cancels its run). The review side already handles it: `MockQuestionSource.PassageId` has no foreign key, so deleted passages show "source removed" (S5.1.2 AC3). It needs:
    - a delete action on Library, with a confirm
    - passages cascading (they already do, from Document)
    - a block or a warning while a document is Pending or Processing

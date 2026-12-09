@@ -88,13 +88,13 @@ internal sealed class InMemoryMockStore(int requested) : IMockStore
         return Task.CompletedTask;
     }
 
-    public Task<MockProgress> FinishAsync(Guid mockId, CancellationToken cancellationToken)
+    public Task<MockProgress> FinishAsync(Guid mockId, string noneGeneratedReason, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
             Finished = true;
             Status = Passed > 0 ? MockStatus.Ready : MockStatus.Failed;
-            FailureReason = MockMessages.Finished(Passed, Generated);
+            FailureReason = MockMessages.Finished(Passed, Generated, noneGeneratedReason);
         }
 
         return Task.FromResult(Snapshot());
