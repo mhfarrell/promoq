@@ -38,13 +38,15 @@ public sealed class ResultsPageTests : BunitContext
         var cut = Render<Results>();
 
         cut.Find("h1").TextContent.Should().Be("Results");
-        var rows = cut.FindAll("[data-testid=attempt]");
-        rows.Select(r => r.QuerySelector("a")!.GetAttribute("href"))
+        cut.FindAll("[data-testid=attempt]").Select(a => a.GetAttribute("href"))
             .Should().Equal($"results/{newest:D}", $"results/{older:D}");
-        rows.Select(r => r.QuerySelector("[data-testid=attempt-date]")!.TextContent)
+        cut.FindAll("[data-testid=attempt-date]").Select(d => d.TextContent)
             .Should().Equal("9 Dec 2026, 14:05 UTC", "8 Dec 2026, 07:30 UTC");
-        rows.Select(r => r.QuerySelector("[data-testid=attempt-score]")!.TextContent)
+        cut.FindAll("[data-testid=attempt-score]").Select(d => d.TextContent)
             .Should().Equal("2 / 3 (67%)", "0 / 4 (0%)");
+        // Each open link names its attempt, so a screen-reader link list isn't a column of "Open".
+        cut.FindAll("[data-testid=attempt]").Select(a => a.TextContent)
+            .Should().Equal("Open results from 9 Dec 2026, 14:05 UTC", "Open results from 8 Dec 2026, 07:30 UTC");
         cut.FindAll("[data-testid=empty]").Should().BeEmpty();
     }
 
@@ -93,6 +95,36 @@ public sealed class ResultsPageTests : BunitContext
 
         cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
         cut.FindAll("[data-testid=attempt]").Should().ContainSingle();
+        cut.FindAll("h1").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void RetryFocusesTitle()
+    {
+        var pending = new TaskCompletionSource<IReadOnlyList<AttemptSummary>>();
+        _review.SetupSequence(r => r.ListAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel))
+            .Returns(pending.Task);
+        var cut = Render<Results>();
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "Blazor._internal.domWrapper.focus");
+
+        cut.Find("[data-testid=retry]").Click();
+
+        // Focus moves to the title while the retry loads: the button it came from has gone.
+        cut.Find("[data-testid=loading]");
+        var focus = JSInterop.VerifyFocusAsyncInvoke();
+        focus.Arguments[0].Should().BeOfType<ElementReference>()
+            .Which.Id.Should().Be(cut.Find("[data-testid=page-title]").GetAttribute("blazor:elementReference"));
+    }
+
+    [Fact]
+    public void GridIsLabelled()
+    {
+        Lists(new AttemptSummary(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UnixEpoch, new AttemptScore(1, 1)));
+
+        var cut = Render<Results>();
+
+        cut.Find("table").GetAttribute("aria-label").Should().Be("Past attempts, newest first");
     }
 
     private void Lists(params AttemptSummary[] attempts) =>

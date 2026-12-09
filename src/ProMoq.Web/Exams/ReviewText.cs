@@ -42,4 +42,59 @@ public static class ReviewText
 
     public static string SourceHref(long passageId) =>
         string.Create(CultureInfo.InvariantCulture, $"sources/{passageId}");
+
+    /// <summary>Highest question number a return link accepts; anything above is treated as invalid.</summary>
+    public const int MaxQuestionNumber = 1000;
+
+    /// <summary>Query names the source page reads to offer "Back to question n".</summary>
+    public const string AttemptQuery = "attempt";
+
+    public const string QuestionQuery = "q";
+
+    /// <summary>A source link from a review question: carries the attempt and question so the source page can link back.</summary>
+    public static string SourceHref(long passageId, Guid attemptId, int questionNumber) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"{SourceHref(passageId)}?{AttemptQuery}={attemptId:D}&{QuestionQuery}={questionNumber}");
+
+    /// <summary>The id of a question's anchor on the review page.</summary>
+    public static string QuestionAnchor(int questionNumber) =>
+        string.Create(CultureInfo.InvariantCulture, $"question-{questionNumber}");
+
+    /// <summary>"Back to question n".</summary>
+    public static string BackToQuestion(int questionNumber) =>
+        string.Create(CultureInfo.InvariantCulture, $"Back to question {questionNumber}");
+
+    /// <summary>
+    /// Parses the raw query values strictly: a hyphenated Guid (not empty) and a plain number from 1 to
+    /// <see cref="MaxQuestionNumber"/>. Anything else, including signs, spaces or a URL, gives false.
+    /// </summary>
+    public static bool TryParseReturn(string? attempt, string? question, out Guid attemptId, out int questionNumber)
+    {
+        questionNumber = 0;
+        if (!Guid.TryParseExact(attempt, "D", out attemptId) || attemptId == Guid.Empty
+            || !int.TryParse(question, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            || number < 1 || number > MaxQuestionNumber)
+        {
+            attemptId = Guid.Empty;
+            return false;
+        }
+
+        questionNumber = number;
+        return true;
+    }
+
+    /// <summary>The review page at question n, built only from parsed values (never from a raw return URL).</summary>
+    public static string QuestionHref(Guid attemptId, int questionNumber) =>
+        $"{ResultHref(attemptId)}#{QuestionAnchor(questionNumber)}";
+
+    /// <summary>Reads the question number from a review URL's fragment ("#question-3"); null when it isn't one.</summary>
+    public static int? QuestionFromFragment(string? fragment)
+    {
+        const string Prefix = "#question-";
+        return fragment is not null && fragment.StartsWith(Prefix, StringComparison.Ordinal)
+            && int.TryParse(fragment.AsSpan(Prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var n)
+            && n >= 1 && n <= MaxQuestionNumber
+                ? n
+                : null;
+    }
 }
