@@ -1,9 +1,17 @@
 @inherits LayoutComponentBase
 
-@* Minimal shell. S1.1.2 adds the Fluent UI navigation (Library, New mock, Results) and the error boundary. *@
-<main class="mx-auto max-w-5xl p-6">
-    @Body
-</main>
+<div class="flex min-h-screen flex-col md:flex-row">
+    <header class="md:w-56 md:shrink-0">
+        <a href="" class="block px-4 py-3 text-xl font-semibold">ProMoq</a>
+        <NavMenu />
+    </header>
+
+    <main class="min-w-0 flex-1 p-4 md:p-6">
+        <AppErrorBoundary @ref="_errorBoundary">
+            @Body
+        </AppErrorBoundary>
+    </main>
+</div>
 
 <FluentProviders />
 
