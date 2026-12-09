@@ -24,8 +24,8 @@ _The live URL will be added here once deployed._
 | Styling | Tailwind CSS | Utility classes keep styling next to the markup; built by the Tailwind CLI |
 | Database | PostgreSQL | Free and open source; strong JSON support for exam structures and generated questions |
 | Data access | Entity Framework Core (Npgsql) | Code-first migrations give a versioned, reviewable schema |
-| Unit and integration tests | xUnit, FluentAssertions, Moq | The LLM is always mocked, so tests are deterministic and free; integration tests run against a real Postgres in a container |
-| End-to-end tests | Playwright for .NET (NUnit) | Drives the real UI through the main journeys: upload, choose an exam, sit a mock, see results |
+| Unit and integration tests | xUnit, FluentAssertions 7.x, Moq | The LLM is always mocked, so tests are deterministic and free; integration tests run against a real Postgres in a container |
+| End-to-end tests | Playwright for .NET (NUnit), FluentAssertions | Drives the real UI through the main journeys: upload, choose an exam, sit a mock, see results |
 | API tests | Postman collection, run by Newman | Contract and smoke checks against a running API, including the deployed one |
 | Containers | Docker and Docker Compose | **How ProMoq runs.** The same image runs locally, in CI and when deployed; Compose adds Postgres (with pgvector) for one-command setup |
 | Orchestration | Kubernetes (skeleton only) | Manifests in `deploy/k8s/` show the path to Kubernetes and are validated in CI, but aren't deployed. One container and a database don't need an orchestrator, and hosted Kubernetes isn't free. See `deploy/k8s/README.md` |
