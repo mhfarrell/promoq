@@ -33,7 +33,7 @@ Matt's decision (8 Dec 2026): for a small project, client-side guards plus GitHu
 
 **Known gaps, accepted rather than chased** (from four rounds of independent review): commands written to a script file and then run; shell aliases and functions; variables holding command names; tools other than `git` and `gh` that talk to GitHub; editing the guard scripts or `.githooks/` themselves.
 
-**Tests:** `node --test .claude/hooks/tests/guards.test.mjs .claude/hooks/tests/git-hooks.test.mjs` (also run in CI). Add a case for every bypass or false positive found.
+**Tests:** `node --test .claude/hooks/tests/guards.test.mjs .claude/hooks/tests/git-hooks.test.mjs .claude/hooks/tests/learn.test.mjs` (also run in CI). Add a case for every bypass or false positive found.
 
 **What a hard gate would need:** a separate GitHub identity for Claude Code (a bot account with write access), plus a ruleset that lets only Matt update `main`. GitHub would then refuse the merge whatever command was used.
 
@@ -90,9 +90,11 @@ Delegate by area; keep briefs short and ask for short reports. Never route work 
 - The advisor sees the author's transcript, so it doesn't count as an independent review.
 
 - `/specialist-review [target]`: one area specialist; for single commits and small diffs.
+- `/learn [session]`: retrospective on the last session or block of work; tunes agents, skills, CLAUDE.md, memory and settings from the session digests to cut errors, tokens and time.
 - `/deep-review [target]`: UI, .NET, tester and full-stack in parallel (several for large changes, max 6), then the senior contrarian, then the team lead decides. Writes `docs/evidence/reviews/`.
 
 ## Hooks (`.claude/settings.json`)
 - **Secret check:** `.githooks/pre-commit` runs `.claude/hooks/secret-scan.mjs` on staged changes, and CI (`ci.yml`) runs it on every PR as a backstop. Session start enables the git hook (`core.hooksPath`); `commit-guard` blocks `--no-verify` and any change to `core.hooksPath`. Never bypass it; fix what it reports.
 - **Branch protection:** see Branching above. Session start warns when the current branch is `main`.
+- **Session digest:** on Stop, PreCompact and SessionEnd, `learn-digest.mjs` writes a compact digest of the session (tokens per agent, errors, hook blocks, repeats) to `.claude/learn/pending/` (gitignored), with no model calls. Session start mentions pending digests; `/learn` turns them into setup fixes.
 - **Progress backup:** on Stop, PreCompact and SessionEnd (including `/clear`), pending work (uncommitted changes or unpushed commits) is saved to `.claude/progress/latest.md` (gitignored). Session start reloads it; confirm with the user before continuing from it.

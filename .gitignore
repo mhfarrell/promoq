@@ -4,6 +4,7 @@ Private/
 # Local Claude Code settings
 .claude/settings.local.json
 .claude/progress/
+.claude/learn/
 
 # Secrets
 .env

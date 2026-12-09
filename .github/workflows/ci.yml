@@ -26,4 +26,4 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Guard, git hook and secret-scan tests
-        run: node --test .claude/hooks/tests/guards.test.mjs .claude/hooks/tests/git-hooks.test.mjs
+        run: node --test .claude/hooks/tests/guards.test.mjs .claude/hooks/tests/git-hooks.test.mjs .claude/hooks/tests/learn.test.mjs
