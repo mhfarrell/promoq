@@ -41,9 +41,25 @@ public static class MockMessages
     public const string NothingPossible =
         "No questions are possible yet: upload a PDF and wait until it's Ready. If your documents are already Ready, they were processed with a different embedding model: upload them again, or reset with docker compose down -v (this deletes all documents and mocks).";
 
-    /// <summary>The reason a mock that finished normally records: null when anything passed.</summary>
-    public static string? Finished(int passed, int generated) =>
-        passed > 0 ? null : generated == 0 ? NoneGenerated : NonePassed;
+    /// <summary>
+    /// The reason a mock that finished normally records: null when anything passed; <paramref name="noneGenerated"/>
+    /// (default <see cref="NoneGenerated"/>) when nothing was generated; else <see cref="NonePassed"/>.
+    /// </summary>
+    public static string? Finished(int passed, int generated, string noneGenerated = NoneGenerated) =>
+        passed > 0 ? null : generated == 0 ? noneGenerated : NonePassed;
+
+    /// <summary>
+    /// S3.2.5: the reason for a mock where nothing was generated, given the one cause every failed call shared (null
+    /// when the causes were mixed or unknown).
+    /// </summary>
+    public static string NoneGeneratedFor(Ai.GenerationFailureCause? cause) => cause switch
+    {
+        Ai.GenerationFailureCause.NoCredit => NoCredit,
+        Ai.GenerationFailureCause.BadKey => BadKey,
+        Ai.GenerationFailureCause.RateLimited => RateLimited,
+        Ai.GenerationFailureCause.Overloaded => Overloaded,
+        _ => NoneGenerated,
+    };
 
     /// <summary>Fewer usable passages than the smallest mock.</summary>
     public static string NotEnoughMaterial(int possible, int min) =>
