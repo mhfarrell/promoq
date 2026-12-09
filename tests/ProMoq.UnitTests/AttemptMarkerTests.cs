@@ -14,7 +14,7 @@ public class AttemptMarkerTests
 
     [Fact]
     [Trait("Story", "S4.1.3 AC2")]
-    public void S4_1_3_AC2_Compares_stored_option()
+    public void S4_1_3_AC2_Compares_stored()
     {
         // Right, wrong, right, unanswered.
         var selections = new Dictionary<long, int> { [101] = 0, [102] = 2, [103] = 1 };
@@ -45,7 +45,7 @@ public class AttemptMarkerTests
 
     [Fact]
     [Trait("Story", "S4.1.3 AC3")]
-    public void S4_1_3_AC3_Same_answers_same_score()
+    public void S4_1_3_AC3_Same_score_twice()
     {
         var selections = new Dictionary<long, int> { [101] = 0, [102] = 3, [103] = 0, [104] = 2 };
 

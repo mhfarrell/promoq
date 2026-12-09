@@ -93,6 +93,27 @@ public class ExamSittingTests(PostgresAppFactory factory)
 
     [Fact]
     [Trait("Story", "S4.1.2 AC1")]
+    public async Task S4_1_2_AC1_Lost_race_resumes()
+    {
+        // Another start has inserted but not committed: this start's insert waits on the unique index, then loses.
+        var mockId = await SeedMockAsync(MockStatus.Ready, 0, 1);
+        var winner = Guid.NewGuid();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        db.Attempts.Add(new Attempt { Id = winner, MockId = mockId, StartedAt = Start, QuestionCount = 2 });
+        await db.SaveChangesAsync();
+
+        var start = Sitting.StartAsync(mockId, CancellationToken.None);
+        await WaitForBlockedAsync(db);
+        await transaction.CommitAsync();
+
+        (await start).Should().Be(new StartAttemptResult(StartAttemptStatus.Started, winner, null));
+        (await AttemptCountAsync(mockId)).Should().Be(1);
+    }
+
+    [Fact]
+    [Trait("Story", "S4.1.2 AC1")]
     public async Task S4_1_2_AC1_View_in_stored_order()
     {
         var mockId = await SeedMockAsync(MockStatus.Ready, 3, 0, 2);
