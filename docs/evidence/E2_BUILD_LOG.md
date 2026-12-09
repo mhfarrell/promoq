@@ -40,8 +40,8 @@ What it means for the design:
 ## Verification
 | Check | Result |
 |---|---|
-| Unit tests (`dotnet test tests/ProMoq.UnitTests`) | 157/157 pass |
-| Integration tests (`dotnet test tests/ProMoq.IntegrationTests`, Testcontainers Postgres, Tailwind built) | 72/72 pass |
+| Unit tests (`dotnet test tests/ProMoq.UnitTests`) | 157/157 pass; 175/175 after the review fixes |
+| Integration tests (`dotnet test tests/ProMoq.IntegrationTests`, Testcontainers Postgres, Tailwind built) | 72/72 pass; 76/76 after the review fixes |
 | Backend manual run, Gray's (Fake embeddings) | 4,324 pages, *Ready* in 11.3 s, 6,814 passages, 394 MB peak, temp file removed |
 | Backend manual run, private textbook (numbers only) | 4,273 pages, *Ready* in 41.4 s, 37,085 passages, about 1.2 GB peak (one vector-heavy page inside PdfPig) |
 | `docker compose up --build` (`WEB_PORT=8090`; 8080 was taken by another local container), Chrome | Uploaded a 1,200-page Gray's excerpt (3 MB) and a fake `.pdf` in one batch. The excerpt went to *Ready* with 2,115 passages, all embedded; the fake was rejected with "PDF files only" and the excerpt still went through. `/sources/324` shows the document, page and highlighted passage; `/sources/abc` shows "Source removed or not found" |
@@ -58,6 +58,7 @@ What it means for the design:
 - **Duplicate uploads aren't detected (C5).** No acceptance criterion requires it. Re-uploading the textbook after a failure costs another ~7.5M tokens, and the same file twice leaves twin vectors, so S6.1.1 must not count two copies of one file as "both documents".
 - **The page limit is checked at open (C6).** A PDF over 5,000 pages is accepted ("Uploaded"), waits behind the worker, then fails before extraction starts. Reading: S2.1.2 AC2 "rejected before full processing" is met, since the check happens when the file is opened and before any text is extracted or embedded. Checking at upload would cost 0.3 to 1.4 s per file.
 - **Retrieval must match the embedding model (C1).** `RetrievablePassages` filters on Ready documents only, and passages don't record which provider or model embedded them. Nothing reads it in E2. An E3 prerequisite, now an AC on S3.1.1 (Q3).
+- **Damaged pages mostly read as empty (found while fixing F23).** `PdfTextReader` opens files with `UseLenientParsing = true`. With that, PdfPig 0.1.16 doesn't throw on a page whose compressed content is garbage (Flate or ASCII85): the page reads as empty text, so it is dropped without a message and `DamagedPage(n)` fires only for rarer faults, such as bad hex encoding. A document that's damaged throughout still fails as text-less. Deferred: deciding whether to report "n pages unreadable" is a product decision for later.
 - **Whole-book path never run in a browser (C4, open item).** The 13 MB and 276 MB browser uploads (the automation tool caps at 10 MB) and a live Voyage call have not run: request shape, throughput and a 276 MB stream over a Blazor Server connection are unverified. Per Q2 they don't block the merge. **Open item for Matt, before E3:** one whole-book upload under Compose with Fake embeddings (Gray's, then the 276 MB book), and one small PDF with live Voyage embeddings; log both here.
 
 ## Deferred follow-ups (from the review)
@@ -82,5 +83,8 @@ Tokens only, from Claude Code's subagent totals.
 | Review pass 1 | tester (integration) | opus medium | 118.6k |
 | Review pass 2 | senior-contrarian | opus xhigh | 177.8k |
 | Review pass 3 | team-lead | opus xhigh | 121.2k |
+| Fixes | tester (test gaps) | opus medium | 118.7k |
+| Fixes | ui-developer (announcer, stale rows, Source) | opus medium | 97.7k |
+| Fixes | fullstack-developer (validator, comments, docs) | sonnet | 77.4k |
 
-Subagent totals as reported by Claude Code. The main session's `/cost` figures are added by Matt at the end; fix-round agents are added after the re-check.
+Subagent totals as reported by Claude Code. The main session's `/cost` figures are added by Matt at the end; re-check agents are added after it runs.
