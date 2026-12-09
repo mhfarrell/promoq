@@ -22,7 +22,7 @@ ASP.NET Core on current LTS .NET, PostgreSQL via Entity Framework Core (Npgsql),
 - The LLM provider sits behind an interface so it can be swapped or faked in tests.
 - Treat uploaded PDFs and model output as untrusted: size limits, content-type checks, no path traversal, structured parsing of model output with validation.
 - Add or update tests with every behaviour change: xUnit unit tests with Moq for dependencies, integration tests via `WebApplicationFactory` against Testcontainers Postgres.
-- Page checks through the real host (`WebApplicationFactory` GETs): Blazor not-found and error states still return 200, so a status code proves nothing. Assert a `data-testid` marker or ASCII text in the body, and pair every `NotContain` with a positive `Contain`. Never assert on text the renderer entity-encodes (apostrophes, `…`, ✔, ✘).
+- Page checks through the real host (`WebApplicationFactory` GETs): in-page not-found and error states (a `data-testid` message inside a matched route) still return 200, so the status code alone proves nothing there. Assert a `data-testid` marker or ASCII text in the body, and pair every `NotContain` with a positive `Contain`. Never assert on text the renderer entity-encodes (apostrophes, `…`, ✔, ✘).
 - In a worktree, send one simple command per call from the worktree root: no `cd … &&` chains, no heredocs piped into interpreters and no scripts with computed paths. Prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`. Edit files with Edit/Write (CLAUDE.md "Shell and naming").
 
 ## Review mode
