@@ -102,6 +102,41 @@ public sealed class SourcePageTests : BunitContext
     }
 
     [Fact]
+    public void ErrorThenRetryLoads()
+    {
+        _library.SetupSequence(l => l.GetSourceAsync(5, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel))
+            .ReturnsAsync(new SourcePassageView(5, Guid.NewGuid(), "five.pdf", 3, [new PagePassage(5, 0, "Cited.", true)]));
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "5"));
+        cut.Find("[data-testid=load-error]");
+
+        cut.FindAll("fluent-button").Single(b => b.TextContent.Trim() == "Try again").Click();
+
+        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
+        cut.Find("h1").TextContent.Should().Be("five.pdf");
+        cut.Find("mark").TextContent.Should().Be("Cited.");
+        _library.Verify(l => l.GetSourceAsync(5, It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task StaleFailureKeepsNewView()
+    {
+        var first = new TaskCompletionSource<SourcePassageView?>();
+        _library.Setup(l => l.GetSourceAsync(1, It.IsAny<CancellationToken>())).Returns(first.Task);
+        Returns(2, new SourcePassageView(2, Guid.NewGuid(), "two.pdf", 2, [new PagePassage(2, 0, "Second.", true)]));
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "1"));
+        cut.Render(p => p.Add(s => s.PassageId, "2"));
+        cut.Find("h1").TextContent.Should().Be("two.pdf");
+
+        // The superseded load fails with something other than a cancellation, after the newer one has loaded.
+        await cut.InvokeAsync(() => first.SetException(new InvalidOperationException(Sentinel)));
+
+        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
+        cut.Find("h1").TextContent.Should().Be("two.pdf");
+        cut.Find("mark").TextContent.Should().Be("Second.");
+    }
+
+    [Fact]
     public void NewIdReloads()
     {
         Returns(1, new SourcePassageView(1, Guid.NewGuid(), "one.pdf", 1, [new PagePassage(1, 0, "First.", true)]));
