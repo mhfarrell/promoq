@@ -29,6 +29,7 @@ public sealed class NewMockPageTests : BunitContext
     }
 
     [Fact]
+    [Trait("Story", "S4.1.1 AC2")]
     public void S411_AC2_ZeroDisablesGenerate()
     {
         Possible(0);
@@ -101,6 +102,7 @@ public sealed class NewMockPageTests : BunitContext
     }
 
     [Theory]
+    [Trait("Story", "S4.1.1 AC1")]
     [InlineData(50, 20, 10)]
     [InlineData(12, 12, 10)]
     [InlineData(7, 7, 7)]
@@ -120,6 +122,7 @@ public sealed class NewMockPageTests : BunitContext
     }
 
     [Theory]
+    [Trait("Story", "S4.1.1 AC1")]
     [InlineData(4)]
     [InlineData(21)]
     public void S411_OutOfRangeNotStarted(int count)

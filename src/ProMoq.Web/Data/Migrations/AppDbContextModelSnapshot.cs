@@ -25,6 +25,53 @@ namespace ProMoq.Web.Data.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ProMoq.Web.Data.Attempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("CorrectCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("MockId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("QuestionCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MockId")
+                        .IsUnique();
+
+                    b.ToTable("Attempts");
+                });
+
+            modelBuilder.Entity("ProMoq.Web.Data.AttemptAnswer", b =>
+                {
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("MockQuestionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SelectedOptionIndex")
+                        .HasColumnType("integer");
+
+                    b.HasKey("AttemptId", "MockQuestionId");
+
+                    b.HasIndex("MockQuestionId");
+
+                    b.ToTable("AttemptAnswers");
+                });
+
             modelBuilder.Entity("ProMoq.Web.Data.Document", b =>
                 {
                     b.Property<Guid>("Id")
@@ -182,6 +229,32 @@ namespace ProMoq.Web.Data.Migrations
                     b.ToTable("Passages");
                 });
 
+            modelBuilder.Entity("ProMoq.Web.Data.Attempt", b =>
+                {
+                    b.HasOne("ProMoq.Web.Data.Mock", "Mock")
+                        .WithMany()
+                        .HasForeignKey("MockId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Mock");
+                });
+
+            modelBuilder.Entity("ProMoq.Web.Data.AttemptAnswer", b =>
+                {
+                    b.HasOne("ProMoq.Web.Data.Attempt", null)
+                        .WithMany("Answers")
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ProMoq.Web.Data.MockQuestion", null)
+                        .WithMany()
+                        .HasForeignKey("MockQuestionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ProMoq.Web.Data.MockQuestion", b =>
                 {
                     b.HasOne("ProMoq.Web.Data.Mock", "Mock")
@@ -211,6 +284,11 @@ namespace ProMoq.Web.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Document");
+                });
+
+            modelBuilder.Entity("ProMoq.Web.Data.Attempt", b =>
+                {
+                    b.Navigation("Answers");
                 });
 
             modelBuilder.Entity("ProMoq.Web.Data.Document", b =>

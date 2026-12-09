@@ -14,6 +14,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<MockQuestionSource> MockQuestionSources => Set<MockQuestionSource>();
 
+    public DbSet<Attempt> Attempts => Set<Attempt>();
+
+    public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("vector");
@@ -59,6 +63,29 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             source.HasOne<MockQuestion>()
                 .WithMany(q => q.Sources)
                 .HasForeignKey(s => s.MockQuestionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // One attempt per mock: the unique index makes start-or-resume idempotent under concurrent page loads.
+        modelBuilder.Entity<Attempt>(attempt =>
+        {
+            attempt.HasIndex(a => a.MockId).IsUnique();
+            attempt.HasOne(a => a.Mock)
+                .WithMany()
+                .HasForeignKey(a => a.MockId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AttemptAnswer>(answer =>
+        {
+            answer.HasKey(a => new { a.AttemptId, a.MockQuestionId });
+            answer.HasOne<Attempt>()
+                .WithMany(a => a.Answers)
+                .HasForeignKey(a => a.AttemptId)
+                .OnDelete(DeleteBehavior.Cascade);
+            answer.HasOne<MockQuestion>()
+                .WithMany()
+                .HasForeignKey(a => a.MockQuestionId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }
