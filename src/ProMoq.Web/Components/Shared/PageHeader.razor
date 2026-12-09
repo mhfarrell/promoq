@@ -1,0 +1,33 @@
+@* S6.3.1: the shared page header. Every page opens with this, so titles and spacing match.
+   The h1 is focusable (tabindex -1) so a page can move focus to it, for example after "Try again". *@
+
+<header class="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-2" data-testid="page-header">
+    <div class="min-w-0">
+        <h1 @ref="_heading" tabindex="-1" class="m-0 break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+            data-testid="page-title">@Title</h1>
+        @if (!string.IsNullOrEmpty(Description))
+        {
+            <p class="mt-1 mb-0 break-words" data-testid="page-description">@Description</p>
+        }
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="flex flex-wrap gap-2" data-testid="page-actions">@Actions</div>
+    }
+</header>
+
+@code {
+    private ElementReference _heading;
+
+    /// <summary>The page title, rendered as the page's only h1 (plain text).</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    /// <summary>Optional one-line description under the title (plain text).</summary>
+    [Parameter] public string? Description { get; set; }
+
+    /// <summary>Optional actions (buttons or links) shown beside the title, wrapping below it on narrow screens.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    /// <summary>Moves keyboard focus to the title; call after the header has rendered.</summary>
+    public ValueTask FocusAsync() => _heading.FocusAsync();
+}

@@ -15,7 +15,7 @@ Laid out like an Azure DevOps board: **Epic → Feature → User Story**, with n
 | D1 | **Semantic retrieval:** pgvector plus **Voyage AI** embeddings (`voyage-4`, 1024 dimensions). Passages are embedded with `input_type: "document"`, searches with `"query"`. Keys and model names come from config (`.env`), which Matt fills in himself |
 | D2 | **Claude generates and validates, once.** Each question is generated with its options, correct answer, explanation and source references, then gets one simple validation pass, all at generation time. After that, **no AI is called**: sitting, marking and review use only stored data |
 | D3 | **No exam catalogue.** One fixed format: single best answer, 4 options, and the user picks how many questions. Questions are spread **randomly** across the uploaded material |
-| D4 | **No document deletion.** Upload and keep. If a source is ever missing, the review shows "source removed" instead of an error. Open errors are avoided wherever possible: a global error boundary and ProblemDetails for the API |
+| D4 | **Documents can be deleted** *(Matt, 9 Dec 2026; reverses "no document deletion")*. Deleting a document removes its passages; deleting one that is Pending or Processing cancels its run. Mocks and attempts are kept, and a review whose source was deleted shows "source removed" instead of an error. Open errors are avoided wherever possible: a global error boundary and ProblemDetails for the API |
 | D5 | **Two interfaces:** `IQuestionGenerator` (Claude, Fake) and `IEmbeddingProvider` (Voyage, Fake), so either provider can be swapped |
 | D6 | **Uploads are untrusted.** PDF only, with size and page limits, and guarded against prompt injection, SQL injection, script injection (XSS) and malformed files |
 | D7 | **Marking is deterministic.** The correct answer is fixed at generation, so marking is a plain comparison in code |
@@ -126,11 +126,28 @@ As the system, I want every passage embedded and stored in pgvector, so retrieva
 - Given the embedding call fails, when it's retried once and fails again, then the document is marked *Failed (embedding)* and no passages are left half-embedded.
 - Given all passages are embedded, when processing ends, then the document is *Ready*.
 
+**S2.2.4: Wait out embedding rate limits** *(added 9 Dec 2026, after a live run failed on a Voyage account with reduced limits)*
+As a student, I want a large upload to survive the embedding service's rate limits, so I don't lose a long upload to a temporary limit.
+- Given Voyage answers 429, when a batch is embedded, then processing waits (honouring `Retry-After`), slows its pacing for the rest of the document, and keeps the passages already embedded; the document stays *Processing*, and the 429 doesn't count as the one retry in S2.2.2.
+- Given 429s continue with no batch succeeding for the rate-limit window (`VOYAGE_RATE_LIMIT_WAIT`, default 10 minutes), when the window runs out, then the document is *Failed* with `DocumentMessages.RateLimited`, and no passages are left (as in S2.2.2).
+- Given the 429 says the Voyage account has no payment method, when the document fails, then the reason is `DocumentMessages.NoPaymentMethod`; Voyage's own text goes only to the logs.
+- Given a 429 wait, when the app is shutting down, then the wait ends at once (cancellation is honoured).
+
 **S2.2.3: View a source passage**
 As a student, I want to open a passage in context, so I can read what a question was based on.
 - Given a passage ID, when I open `/sources/{passageId}`, then I see the document name, the page number, the passage highlighted, and its neighbouring passages from the same page.
 - Given passage text containing HTML or script, when it's shown, then it's rendered as plain text (no `MarkupString`).
 - Given an unknown or missing passage ID, when I open the link, then I see "source removed or not found", not an error page.
+
+### Feature F2.3: Manage the library
+
+**S2.3.1: Delete a document** *(added 9 Dec 2026; see D4)*
+As a student, I want to delete a document, so my library holds only what I'm studying.
+- Given a Ready or Failed document, when I choose Delete on Library and confirm, then the document and all its passages are removed and it leaves the list; cancelling the confirm changes nothing.
+- Given a Pending or Processing document, when I delete it and confirm, then its run is cancelled, its temp file is removed, and the queue moves on to the next document.
+- Given a mock that cited a deleted document's passages, when I open its review or one of those sources, then I see "source removed", not an error, and the score and answers are unchanged.
+- Given the document was already deleted (another tab, or twice), when delete runs, then it reports `DocumentMessages.AlreadyDeleted` and nothing fails.
+- Given New mock was open with the deleted document's passages counted, when I generate, then only remaining Ready documents are used.
 
 ---
 
@@ -179,6 +196,12 @@ As a student, I want bad questions filtered out, and the mock to need no AI once
 As a student, I want to see progress, so I know it's working.
 - Given I generate a 10-question mock, when it runs, then the page shows "6 / 10 ready" and stays responsive.
 - Given fewer questions pass than requested, when it finishes, then I can still start the mock with the ones that passed.
+
+**S3.2.5: Say why generation failed** *(added 9 Dec 2026, after a live run failed with a bare "status 400")*
+As a student, I want a plain reason when the question service fails, so I know whether to wait, fix a setting or add credit.
+- Given every Claude call fails because the account's credit is too low, when the mock fails, then its reason is `MockMessages.NoCredit`.
+- Given every call fails with an authentication or permission error, a rate limit, or an overload, when the mock fails, then its reason is `MockMessages.BadKey`, `MockMessages.RateLimited` or `MockMessages.Overloaded`; any other cause keeps `MockMessages.NoneGenerated`.
+- Given a Claude API error, when it's logged, then the log holds the status, Anthropic's error type and its message (API text, never model output, never the key).
 
 ---
 
@@ -243,6 +266,16 @@ As a presenter, I want two licensed documents that cover the same topic in diffe
 - Given the demo set (a Gray's 1918 upper-limb chapter and the Wikipedia "Brachial plexus" article, as PDFs), when both are uploaded and a mock is generated with the real providers, then at least one passing question cites passages from **both** documents.
 - Given the demo files, when they're added to the repo, then each one's licence and attribution is recorded (Wikipedia CC BY-SA; Gray's 1918 public domain in the US). No OpenStax.
 
+### Feature F6.3: UI polish *(added 9 Dec 2026)*
+
+**S6.3.1: Tidy, consistent pages**
+As a presenter, I want the pages to look finished, so the demo reads as a product.
+- Given any page, when it loads, then it opens with the shared `PageHeader` (title, optional one-line description, optional actions), with the same spacing as every other page.
+- Given Home, when I open it, then it says what ProMoq does and links to Library, New mock and Results as next steps.
+- Given the results list, the review and the generating view, when they render, then they use Fluent components (data grid or table, badges for correct and wrong, progress), with Tailwind for layout only.
+- Given a 360px viewport, when any page renders with a long unbroken document name, then nothing scrolls sideways.
+- Library is restyled after S2.3.1 merges, in the same way.
+
 ### Feature F6.2: Tests
 
 **S6.2.1: Unit tests (xUnit, Moq)**
@@ -273,7 +306,6 @@ As a reviewer, I want evidence that the real AI pipeline works, not just the fak
 
 ## Out of scope
 - Exam catalogue, "describe your exam", sample-paper inference, topic blueprints, Bloom's tagging
-- Document deletion
 - Weak-topic targeting, timed mode, user accounts
 - OCR for scanned PDFs
 - Deployment to a live URL (local Compose only; the Kubernetes skeleton stays as-is)
