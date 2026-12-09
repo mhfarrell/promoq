@@ -6,8 +6,8 @@
 | File | What it is |
 |---|---|
 | `namespace.yaml` | `promoq` namespace |
-| `configmap.yaml` | Non-secret settings (environment, LLM provider) |
-| `secret.example.yaml` | Shape of the secret. **Example only**: create the real one with `kubectl create secret`, never commit it |
+| `configmap.yaml` | Non-secret settings (environment, Claude and Voyage AI providers and models, embedding size) |
+| `secret.example.yaml` | Shape of the secret (database password, Claude and Voyage AI keys). **Example only**: create the real one with `kubectl create secret`, never commit it |
 | `web.yaml` | Web app Deployment and Service: one replica, probes, resource limits, non-root, read-only root filesystem |
 | `postgres.yaml` | Postgres (pgvector) StatefulSet with a persistent volume, plus a headless Service |
 | `ingress.yaml` | Ingress with WebSocket-friendly timeouts (Blazor Server uses a persistent SignalR connection) |
@@ -23,7 +23,7 @@ kind load docker-image promoq-web:local --name promoq
 K="kubectl --context kind-promoq"
 $K create namespace promoq
 $K -n promoq create secret generic promoq-secrets \
-  --from-literal=POSTGRES_PASSWORD=<choose-one> --from-literal=LLM_API_KEY=
+  --from-literal=POSTGRES_PASSWORD=<choose-one> --from-literal=LLM_API_KEY= --from-literal=VOYAGE_API_KEY=
 $K apply -k deploy/k8s
 $K -n promoq port-forward svc/promoq-web 8080:80
 kind delete cluster --name promoq   # when done

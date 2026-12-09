@@ -20,7 +20,7 @@ Laid out like an Azure DevOps board: **Epic → Feature → User Story**, with n
 | D6 | **Uploads are untrusted.** PDF only, with size and page limits, and guarded against prompt injection, SQL injection, script injection (XSS) and malformed files |
 | D7 | **Marking is deterministic.** The correct answer is fixed at generation, so marking is a plain comparison in code |
 | D8 | **Tests:** xUnit and Moq (unit); xUnit and Testcontainers with Postgres and pgvector (integration); NUnit and Playwright (UI and end to end); an **AI evaluation suite** against the real providers for semantic retrieval, factual accuracy, citation validity, question ambiguity and prompt injection |
-| D9 | **Stack:** .NET 10 and C#; Blazor Interactive Server; Fluent UI Blazor and Tailwind CSS; EF Core and Npgsql; PostgreSQL and pgvector; Claude and Voyage AI; Docker Compose |
+| D9 | **Stack:** .NET 10 and C#; Blazor Interactive Server; Fluent UI Blazor (components and theming) and Tailwind CSS (layout and spacing only); EF Core and Npgsql; PostgreSQL and pgvector; Claude and Voyage AI; Docker Compose |
 
 ## Shape of the system
 
@@ -53,7 +53,7 @@ New mock (N questions) ─► pick N random seed passages across all docs    │
 | `EMBEDDING_PROVIDER` | `Fake` or `Voyage` | `Fake` |
 | `VOYAGE_API_KEY` | Voyage AI API key | empty |
 | `VOYAGE_MODEL` | Voyage model | `voyage-4` |
-| `EMBEDDING_DIMENSIONS` | Vector size; must match the database column | `1024` |
+| `EMBEDDING_DIMENSIONS` | Vector size. Fixed by the database migration: the app refuses to start if they differ | `1024` |
 
 With both providers on `Fake`, the app runs end to end with no keys and no cost, which is what the tests and CI use.
 
@@ -84,6 +84,7 @@ As a developer, I want `IQuestionGenerator` and `IEmbeddingProvider` as separate
 - Given `LLM_PROVIDER=Fake`, when a question is requested, then a canned, schema-valid question is returned that cites passage IDs from its input.
 - Given `EMBEDDING_PROVIDER=Fake`, when text is embedded, then a deterministic vector of `EMBEDDING_DIMENSIONS` length is returned (the same text always gives the same vector).
 - Given `Anthropic` or `Voyage` is selected but its key is empty, when the app starts, then it stops with a clear configuration error naming the missing variable.
+- Given `EMBEDDING_DIMENSIONS` differs from the size of the database's vector column, when the app starts, then it stops with a configuration error naming both values (the column size is fixed by the migration, so changing it means a new migration and re-embedding).
 - Given any provider, when a page renders, then no key, prompt or provider response reaches the browser.
 
 ---
@@ -252,7 +253,7 @@ As a reviewer, I want evidence that the real AI pipeline works, not just the fak
 - Given the suite finishes, when it reports, then the results are written to `docs/evidence/` with the date, models and pass rates.
 
 **S6.2.5: CI**
-- Given a PR, when CI runs, then build, unit, integration and end-to-end tests (Fake providers) and the secret scan must pass.
+- Given a PR, when CI runs, then the .NET build, the Tailwind build, the Docker image build, unit, integration and end-to-end tests (Fake providers) and the secret scan must all pass.
 
 ---
 

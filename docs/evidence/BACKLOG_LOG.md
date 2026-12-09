@@ -42,7 +42,30 @@
 | Fresh reviews of PRs #4 and #5 | See below | |
 
 ### Fresh reviews before merging
-_Results recorded below when the reviews finish._
+Two fresh `fullstack-developer` reviewers (Opus, medium), each briefed only with the PR diff command, the PR's one-line purpose and the findings format. **Both: approve with fixes.** Findings as reported, all fixed at Matt's direction ("fix them all then merge"):
+
+**PR #4 (backlog, config, this log)**
+| Severity | Finding | Fix |
+|---|---|---|
+| medium | `EMBEDDING_DIMENSIONS` looks editable, but the migration fixes the vector size; 512 would make every document fail to embed with no clear cause | New criterion in S1.2.1: the app refuses to start if the two differ, naming both values |
+| low | The Kubernetes skeleton has the embedding provider but no secret for the Voyage key, and no model or dimension settings; its README is stale | Secret, environment wiring, ConfigMap and README updated |
+| low | `CLAUDE.md` says "LLM provider always mocked", which contradicts the new real-provider eval suite | Both providers Fake or mocked in tests; real only in the eval suite |
+| low | The CI story leaves out the Tailwind and Docker image builds, the real "how it runs" path | Added to S6.2.5 |
+| low | This log's placeholder would be merged as is | This section |
+| note | Fluent UI and Tailwind are two styling systems; say which owns what | Fluent UI owns components and theming, Tailwind only layout and spacing |
+
+**PR #5 (secret scan).** The reviewer tested the scanner rather than reading it: a throwaway repo for false positives, and **20,000 generated random keys per length** for misses.
+| Severity | Finding | Fix |
+|---|---|---|
+| medium | The Voyage setting-name rule blocks ordinary C# such as `var voyageApiKey = configuration["Voyage:ApiKey"];`. Claude's own negative test passed only because its value was one character too short | The value must contain a digit and stops at `.`, `[` and `(` |
+| medium | **The generic check missed 10–26% of truly random keys** (26% at 64 characters): Claude's "3 digits" and CamelCase filters, added to avoid false positives, also dropped real keys | One digit is enough; CamelCase is skipped only when words make up half the value. The reviewer measured 5.2%, 0.56% and 0.04% misses at 32, 40 and 64 characters after the change |
+| low | Upper-case placeholders (`Bearer YOUR_API_KEY_HERE…`) are flagged | Placeholder words matched in any case |
+| low | The word `integrity` anywhere on a line switched the generic check off for the whole line | Only the hash or data URI itself is skipped |
+| note | No positive test for the Azure rule; the `pa-` rule could match long hyphenated names | Test added; the `pa-` rule now needs a digit |
+
+**The improved check then caught Claude again:** a 32-character half of a fake test key tripped the fixed generic check, and the commit was blocked until the value was split smaller.
+
+**Lesson:** Claude's tests checked the cases Claude had in mind, such as a migration name. The reviewer measured the miss rate across random keys and tried real C# configuration code, and both found what Claude's tests couldn't. The same pattern shows up in the setup log.
 
 ## Session token usage (`/cost`, before the closing reviews)
 | Model | What it did | Input | Output | Cache read | Cache write |
