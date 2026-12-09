@@ -94,3 +94,9 @@ Where the subagent input went:
 **Proposed to Matt, not applied (review rules).** The re-check of about 570 fix lines ran as a full `deep-review`: 4 reviewers, then the contrarian (3.1M, 41 calls), then the team lead. It cost 7.1M tokens and found 2 mediums, both downgraded to low, plus 4 lows. This is the second epic in a row with that pattern (see E2, above). For a fix set under about 600 lines, use one `specialist-review` per area that the fixes touch, and skip the contrarian and team-lead passes unless a reviewer reports a critical, high or behaviour-changing medium. Expected saving: about 4–5M tokens per re-check.
 
 **For Matt (a guard; not edited):** the secret scan's high-entropy rule still fires on test names and EF migration IDs. Finding 3 works round it. Skipping identifier-shaped tokens in `.cs` files (method declarations and `[Migration("…")]`), with test cases, would remove it at the source.
+
+**Review (PR #14):** one specialist review (fullstack), verdict approve with fixes. Two findings:
+- **Medium, Changes behaviour no:** the undo recipe was wrong when the snapshot was already committed, or when the migration being undone was the first one. The suggested `migrations remove --offline` was **not reproduced**: the installed EF tools (10.0.3) have no such flag. Fix: restore the snapshot from the commit before that migration (`git restore --source=<commit>`).
+- **Low:** the 32-character rule counts the whole token. Fix: the rule now mentions joining characters.
+
+One bounded re-check of the fix commit follows.
