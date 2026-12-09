@@ -31,8 +31,8 @@ public partial class AppShellTests(PostgresAppFactory factory)
     {
         var html = await GetHtmlAsync(path);
 
-        // Any attributes: pages move to the shared PageHeader (S6.3.1) one at a time.
-        html.Should().MatchRegex($"<h1[^>]*>{heading}</h1>");
+        // Any attributes: pages now render their h1 through PageHeader (S6.3.1).
+        html.Should().MatchRegex($"<h1[^>]*>{Regex.Escape(heading)}</h1>");
         // Every destination is a real page now (E5 replaced the Results placeholder).
         html.Should().NotContain("Coming soon");
         Anchors(MainNav(html)).Should().ContainSingle(a => a.Tag.Contains("aria-current=\"page\""))
