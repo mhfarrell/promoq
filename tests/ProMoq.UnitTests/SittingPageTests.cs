@@ -49,6 +49,8 @@ public sealed class SittingPageTests : BunitContext
 
         Heading(cut).Should().Be("Question 1 of 3");
         cut.FindAll("[data-testid=question]").Should().ContainSingle();
+        // Interactive, so the radios take clicks.
+        cut.Find("[data-testid=question]").HasAttribute("disabled").Should().BeFalse();
         cut.Find("[data-testid=stem]").TextContent.Should().Be("Stem 1");
         cut.Find("legend").TextContent.Should().Be("Stem 1");
         Radios(cut).Should().HaveCount(4);
@@ -442,19 +444,20 @@ public sealed class SittingPageTests : BunitContext
     {
         Started(View(null, null, null));
         var first = Held(1, 3);
+        bool? firstDone = null;
         _sitting.Setup(s => s.SaveAnswerAsync(_attemptId, 1, 2, It.IsAny<CancellationToken>()))
+            .Callback(() => firstDone = first.Task.IsCompleted)
             .ReturnsAsync(SaveAnswerOutcome.Saved);
         var cut = RenderPage();
 
         Radios(cut)[3].Change(true);
         WaitForSave(1, 3);
         Radios(cut)[2].Change(true);
-
-        // The second save waits for the first, so the server sees them in the order chosen.
-        _sitting.Verify(s => s.SaveAnswerAsync(_attemptId, 1, 2, It.IsAny<CancellationToken>()), Times.Never);
         cut.InvokeAsync(() => first.SetResult(SaveAnswerOutcome.InvalidOption));
 
         WaitForSave(1, 2);
+        // The second save waited for the first, so the server sees them in the order chosen.
+        firstDone.Should().BeTrue();
         cut.WaitForAssertion(() => Checked(cut).Should().Be(2));
         cut.FindAll("[data-testid=save-error]").Should().BeEmpty();
     }
@@ -483,7 +486,7 @@ public sealed class SittingPageTests : BunitContext
     }
 
     [Fact]
-    public void S4_1_2_LockedReloadsOnce()
+    public async Task S4_1_2_LockedReloadsOnce()
     {
         _sitting.Setup(s => s.StartAsync(_mockId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StartAttemptResult(StartAttemptStatus.Started, _attemptId, null));
@@ -491,19 +494,53 @@ public sealed class SittingPageTests : BunitContext
             .ReturnsAsync(View(null, null, null))
             .ReturnsAsync(View(0, null, null) with { Submitted = true, Score = new AttemptScore(1, 3) });
         var first = Held(1, 0);
-        _sitting.Setup(s => s.SaveAnswerAsync(_attemptId, 1, 1, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(SaveAnswerOutcome.Locked);
+        var second = Held(1, 1);
         var cut = RenderPage();
 
         Radios(cut)[0].Change(true);
         WaitForSave(1, 0);
-        Radios(cut)[1].Change(true);
-        cut.InvokeAsync(() => first.SetResult(SaveAnswerOutcome.Locked));
-
+        var queued = Radios(cut)[1].ChangeAsync(new ChangeEventArgs { Value = true });
+        await cut.InvokeAsync(() => first.SetResult(SaveAnswerOutcome.Locked));
         WaitForSave(1, 1);
+        await cut.InvokeAsync(() => second.SetResult(SaveAnswerOutcome.Locked));
+
+        // The second save's handler has finished, so a second reload would already show.
+        await queued.WaitAsync(TimeSpan.FromSeconds(5));
         cut.WaitForAssertion(() => cut.Find("[data-testid=locked]").TextContent.Should().Be(ExamMessages.Locked));
         _sitting.Verify(s => s.GetAsync(_attemptId, It.IsAny<CancellationToken>()), Times.Exactly(2));
         // Announce adds a no-break space on every other call, so a second announcement would drop it.
+        cut.Find("[data-testid=announcer]").TextContent.Should().Be(ExamMessages.Locked + "\u00A0");
+    }
+
+    [Fact]
+    public async Task S4_1_2_LockedReloadInFlight()
+    {
+        _sitting.Setup(s => s.StartAsync(_mockId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StartAttemptResult(StartAttemptStatus.Started, _attemptId, null));
+        var reload = new TaskCompletionSource<AttemptView?>();
+        _sitting.SetupSequence(s => s.GetAsync(_attemptId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(View(null, null, null))
+            .Returns(reload.Task)
+            .ReturnsAsync(View(0, null, null) with { Submitted = true, Score = new AttemptScore(1, 3) });
+        var first = Held(1, 0);
+        var second = Held(1, 1);
+        var cut = RenderPage();
+
+        Radios(cut)[0].Change(true);
+        WaitForSave(1, 0);
+        var queued = Radios(cut)[1].ChangeAsync(new ChangeEventArgs { Value = true });
+        await cut.InvokeAsync(() => first.SetResult(SaveAnswerOutcome.Locked));
+        WaitForSave(1, 1);
+
+        // The second save finds the attempt locked while the first save's reload is still loading.
+        await cut.InvokeAsync(() => second.SetResult(SaveAnswerOutcome.Locked));
+        await queued.WaitAsync(TimeSpan.FromSeconds(5));
+        _sitting.Verify(s => s.GetAsync(_attemptId, It.IsAny<CancellationToken>()), Times.Exactly(2));
+
+        await cut.InvokeAsync(() => reload.SetResult(View(0, null, null) with { Submitted = true, Score = new AttemptScore(1, 3) }));
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=locked]").TextContent.Should().Be(ExamMessages.Locked));
+        _sitting.Verify(s => s.GetAsync(_attemptId, It.IsAny<CancellationToken>()), Times.Exactly(2));
         cut.Find("[data-testid=announcer]").TextContent.Should().Be(ExamMessages.Locked + "\u00A0");
     }
 
