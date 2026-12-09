@@ -7,7 +7,7 @@ Branch `feat/e2-study-material`, from `dev` at `4270c4f`.
 |---|---|---|
 | Start | **Limits raised to 300 MB / 5,000 pages** (backlog D10, S2.1.2 updated). Matt chose it from three options | Matt's two reference PDFs are whole textbooks: Gray's Anatomy 1918 (13 MB, 4,324 pages) and a 276 MB, 4,273-page medical textbook. Both broke the original 20 MB / 300-page limit |
 | Start | The copyrighted textbook is **for local manual testing only**. It's never committed, and never appears in fixtures, screenshots or evidence beyond its size and page count | The repo rule: demo content must be licensed for LLM use. Gray's 1918 is public domain |
-| 9 Dec, review | **Q1: local only.** No live URL before the assessment. `CLAUDE.md`, `README.md` and `BACKLOG.md:266` now agree: local Compose only, live URL out of scope | Sets the threat model: a local app, so the hosting findings (F7, F8, F14) are deferred |
+| 9 Dec, review | **Q1: local only.** No live URL before the assessment. `CLAUDE.md`, `README.md` and `BACKLOG.md` "Out of scope" now agree: local Compose only, live URL out of scope | Sets the threat model: a local app, so the hosting findings (F7, F8, F14) are deferred |
 | 9 Dec, review | **Q2: manual checks don't block the merge.** The whole-book browser upload (Gray's and the 276 MB book) and one small PDF with live Voyage run before E3 | The pipeline is covered by the backend runs and mocked-handler tests; see C4 below |
 | 9 Dec, review | **Q3: S3.1.1 gets an AC.** Passages embedded by a different provider or model than the active one are never returned | Review finding C1: vectors from different models aren't comparable |
 | 9 Dec, review | **Q4: Compose binds to loopback** (`127.0.0.1:${WEB_PORT:-8080}:8080`) | Review finding C2: no accounts, so anyone on the network could upload |
@@ -57,8 +57,8 @@ What it means for the design:
 - **A database outage can leave a document stuck (F16).** If Postgres is down when `FailAsync` runs, the row stays Processing until the next restart and open Library tabs keep polling. Retrying into the same outage doesn't help; accepted.
 - **Duplicate uploads aren't detected (C5).** No acceptance criterion requires it. Re-uploading the textbook after a failure costs another ~7.5M tokens, and the same file twice leaves twin vectors, so S6.1.1 must not count two copies of one file as "both documents".
 - **The page limit is checked at open (C6).** A PDF over 5,000 pages is accepted ("Uploaded"), waits behind the worker, then fails before extraction starts. Reading: S2.1.2 AC2 "rejected before full processing" is met, since the check happens when the file is opened and before any text is extracted or embedded. Checking at upload would cost 0.3 to 1.4 s per file.
-- **Retrieval must match the embedding model (C1).** `RetrievablePassages` filters on Ready documents only, and passages don't record which provider or model embedded them. Nothing reads it in E2. An E3 prerequisite, now an AC on S3.1.1 (Q3).
-- **Damaged pages mostly read as empty (found while fixing F23).** `PdfTextReader` opens files with `UseLenientParsing = true`. With that, PdfPig 0.1.16 doesn't throw on a page whose compressed content is garbage (Flate or ASCII85): the page reads as empty text, so it is dropped without a message and `DamagedPage(n)` fires only for rarer faults, such as bad hex encoding. A document that's damaged throughout still fails as text-less. Deferred: deciding whether to report "n pages unreadable" is a product decision for later.
+- **Retrieval must match the embedding model (C1).** `RetrievablePassages` filters on Ready documents only, and passages don't record which provider or model embedded them. Nothing reads it in E2. An E3 prerequisite, now an AC on S3.1.1 (Q3). Re-check: after a provider or model switch, documents still show Ready but feed nothing to E3 and can't be deleted. The user-visible outcome must be settled before E3 (Q6: reset with `docker compose down -v`, or re-embed from the stored passage text).
+- **Open deviation from S2.1.2 AC3, pending Matt (Q5: accept, or report "n pages unreadable").** `PdfTextReader` opens files with `UseLenientParsing = true`. With that, PdfPig 0.1.16 doesn't throw on a page whose compressed content is garbage (Flate or ASCII85): the page reads as empty text, so it is dropped without a message and `DamagedPage(n)` fires only for rarer faults, such as bad hex encoding. AC3 says a corrupt PDF is marked Failed with a plain reason, so a document with damaged pages in the middle goes Ready with no passages from them. A PDF corrupt throughout fails with the scanned-PDF/OCR reason, which is the wrong reason. Not a deferral: it waits for Matt's decision.
 - **Whole-book path never run in a browser (C4, open item).** The 13 MB and 276 MB browser uploads (the automation tool caps at 10 MB) and a live Voyage call have not run: request shape, throughput and a 276 MB stream over a Blazor Server connection are unverified. Per Q2 they don't block the merge. **Open item for Matt, before E3:** one whole-book upload under Compose with Fake embeddings (Gray's, then the 276 MB book), and one small PDF with live Voyage embeddings; log both here.
 
 ## Deferred follow-ups (from the review)
@@ -66,6 +66,8 @@ What it means for the design:
 - **F6:** retries skip the rate pacer. Revisit if query embedding arrives (E3).
 - **F9:** wire `Documents__*` limits into the Library page only when a host needs lower limits; nothing sets them outside tests today.
 - **F19:** polling tests use the real clock. Inject `TimeProvider` as a follow-up.
+- **R1 (re-check):** make the token cap model-aware. The 120K for voyage-4-large comes from a repo comment and is unverified against Voyage's docs.
+- **RC3 (re-check):** a repeated too-many-files alert isn't re-announced (pre-existing). Goes with F3.
 
 ## Tokens
 Tokens only, from Claude Code's subagent totals.
@@ -86,5 +88,11 @@ Tokens only, from Claude Code's subagent totals.
 | Fixes | tester (test gaps) | opus medium | 118.7k |
 | Fixes | ui-developer (announcer, stale rows, Source) | opus medium | 97.7k |
 | Fixes | fullstack-developer (validator, comments, docs) | sonnet | 77.4k |
+| Re-check pass 1 | ui-developer | opus medium | 69.3k |
+| Re-check pass 1 | dotnet-developer | opus medium | 58.4k |
+| Re-check pass 1 | fullstack-developer | opus medium | 63.5k |
+| Re-check pass 1 | tester | opus medium | 96.5k |
+| Re-check pass 2 | senior-contrarian | opus xhigh | 124.0k |
+| Re-check pass 3 | team-lead | opus xhigh | (see note) |
 
-Subagent totals as reported by Claude Code. The main session's `/cost` figures are added by Matt at the end; re-check agents are added after it runs.
+Subagent totals as reported by Claude Code. The main session's `/cost` figures (and the team-lead re-check figure) are added by Matt at the end.

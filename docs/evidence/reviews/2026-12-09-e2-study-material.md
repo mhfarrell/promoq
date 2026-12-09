@@ -88,3 +88,25 @@ After the fixes: one re-check, a `deep-review` limited to the fix commits. The P
 - **Q2:** do the manual checks (whole-book browser upload, live Voyage) block the merge into `dev`? The team lead recommends no, but run both before E3.
 - **Q3:** add to S3.1.1 that passages embedded by a different provider or model are never returned?
 - **Q4:** is loopback-only Compose OK, given there would be no LAN or phone demo?
+
+
+## Re-check (fix commits 8ebec98..e79924d)
+- **Reviewers:** `ui-developer`, `dotnet-developer`, `fullstack-developer` and `tester` (opus medium, first pass); `senior-contrarian` and `team-lead` (opus xhigh).
+- **Verdict: approve with fixes.** No critical or high findings; no further round needed. The team lead downgraded R1 and R5 to low.
+
+| ID | Decision | Severity | Note |
+|---|---|---|---|
+| R1 | accept | low | Wording only: the 320K bound is voyage-4's. A model-aware cap is deferred |
+| R2 | accept | low | Voyage pacing variables added to the BACKLOG Config table |
+| R3 | accept | low | Log cites the BACKLOG "Out of scope" section, not a line number |
+| R4 | accept | low | PROMOQ.md "Open decisions" marked superseded |
+| R5 | accept | low | Explicit `aria-atomic="true"` on the announcer |
+| R6 | accept | low | Cleanup assertion folded into the existing Fact |
+| RC1 | accept | medium, Changes behaviour: no | Open deviation from S2.1.2 AC3, logged; Q5 |
+| RC2 | defer | medium, Changes behaviour: no | E3 prerequisite; Q6 |
+| RC3 | defer | low | Pre-existing; goes with F3 |
+| F21 hunch | note | | Merge only once the ubuntu CI test job passes |
+
+## Questions for Matt (re-check)
+- **Q5:** S2.1.2 AC3: accept that pages with damaged compressed content read as empty (and a PDF corrupt throughout fails with the scanned-PDF/OCR reason), or report "n pages unreadable"?
+- **Q6:** after a provider or model switch, existing documents show Ready but feed nothing to E3 and can't be deleted. Settle before E3: reset with `docker compose down -v`, or re-embed from the stored passage text?
