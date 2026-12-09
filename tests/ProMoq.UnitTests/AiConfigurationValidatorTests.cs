@@ -91,6 +91,15 @@ public class AiConfigurationValidatorTests
     }
 
     [Fact]
+    public void S1_2_1_Config_Unknown_provider_error_never_echoes_the_configured_value()
+    {
+        var pasted = "pasted-into-the-wrong-variable-" + new string('x', 12);
+        var llm = new LlmOptions { Provider = pasted };
+
+        Errors(llm, new EmbeddingOptions()).Should().ContainSingle().Which.Should().NotContain(pasted);
+    }
+
+    [Fact]
     public void S1_2_1_Config_Given_Anthropic_with_a_key_then_it_fails_as_not_available_yet_and_never_echoes_the_key()
     {
         var error = Errors(new LlmOptions { Provider = "Anthropic", ApiKey = SampleKey }).Should().ContainSingle().Subject;

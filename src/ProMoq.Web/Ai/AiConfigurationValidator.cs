@@ -53,7 +53,7 @@ public static class AiConfigurationValidator
         if (!AiProviderNames.Is(provider, realProvider))
         {
             errors.Add(
-                $"{providerVariable} '{provider}' is not a known provider. " +
+                $"{providerVariable} is not a known provider (its value is not shown, in case it holds a key). " +
                 $"Use {AiProviderNames.Fake} or {realProvider}.");
             return;
         }
