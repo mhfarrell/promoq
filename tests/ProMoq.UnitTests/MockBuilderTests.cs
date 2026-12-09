@@ -384,6 +384,93 @@ public class MockBuilderTests
     }
 
     [Fact]
+    public async Task S3_2_5_AC1_No_credit_named()
+    {
+        GenerationFailsWith(GenerationFailureCause.NoCredit);
+
+        await Build();
+
+        _store.Status.Should().Be(MockStatus.Failed);
+        _store.FailureReason.Should().Be(MockMessages.NoCredit);
+        (_store.Generated, _store.Passed, _store.Rejected).Should().Be((0, 0, 5));
+    }
+
+    [Theory]
+    [InlineData(GenerationFailureCause.BadKey, MockMessages.BadKey)]
+    [InlineData(GenerationFailureCause.RateLimited, MockMessages.RateLimited)]
+    [InlineData(GenerationFailureCause.Overloaded, MockMessages.Overloaded)]
+    [InlineData(GenerationFailureCause.Other, MockMessages.NoneGenerated)]
+    public async Task S3_2_5_AC2_Cause_named(GenerationFailureCause cause, string reason)
+    {
+        GenerationFailsWith(cause);
+
+        await Build();
+
+        _store.Status.Should().Be(MockStatus.Failed);
+        _store.FailureReason.Should().Be(reason);
+    }
+
+    [Fact]
+    public async Task S3_2_5_AC2_Mixed_stay_generic()
+    {
+        var calls = 0;
+        _generator.Setup(g => g.GenerateAsync(It.IsAny<IReadOnlyList<SourcePassage>>(), It.IsAny<CancellationToken>()))
+            .Returns(() => Task.FromException<GeneratedQuestion>(new QuestionGenerationException("failed", null,
+                Interlocked.Increment(ref calls) == 3 ? GenerationFailureCause.RateLimited : GenerationFailureCause.NoCredit)));
+
+        await Build();
+
+        calls.Should().Be(10, "every seed tries twice");
+        _store.FailureReason.Should().Be(MockMessages.NoneGenerated);
+    }
+
+    [Fact]
+    public async Task S3_2_5_AC2_Retrieval_mix_generic()
+    {
+        GenerationFailsWith(GenerationFailureCause.NoCredit);
+        _retriever.Setup(r => r.FindRelatedAsync(2, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("database blip"));
+
+        await Build();
+
+        _store.FailureReason.Should().Be(MockMessages.NoneGenerated, "a failed search is a different cause");
+    }
+
+    [Fact]
+    public async Task S3_2_5_AC2_Unusable_seed_ignored()
+    {
+        GenerationFailsWith(GenerationFailureCause.NoCredit);
+        _retriever.Setup(r => r.FindRelatedAsync(2, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
+        await Build();
+
+        _store.FailureReason.Should().Be(MockMessages.NoCredit, "a seed that made no call has no cause");
+    }
+
+    [Fact]
+    public async Task S3_2_5_Generated_not_named()
+    {
+        // Seed 1 generates and the check rejects it, the rest run out of credit: something was generated, so the reason is
+        // about the checks, not the credit.
+        _generator.Setup(g => g.GenerateAsync(It.IsAny<IReadOnlyList<SourcePassage>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new QuestionGenerationException("failed", null, GenerationFailureCause.NoCredit));
+        _generator.Setup(g => g.GenerateAsync(It.Is<IReadOnlyList<SourcePassage>>(p => p[0].Id == 1), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<SourcePassage> p, CancellationToken _) => Question(p[0].Id, p[1].Id));
+        _generator.Setup(g => g.CheckAsync(
+                It.IsAny<GeneratedQuestion>(), It.IsAny<IReadOnlyList<SourcePassage>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QuestionCheck(false, "no"));
+
+        await Build();
+
+        _store.Generated.Should().Be(1);
+        _store.FailureReason.Should().Be(MockMessages.NonePassed);
+    }
+
+    private void GenerationFailsWith(GenerationFailureCause cause) =>
+        _generator.Setup(g => g.GenerateAsync(It.IsAny<IReadOnlyList<SourcePassage>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new QuestionGenerationException("failed", null, cause));
+
+    [Fact]
     public async Task S3_2_1_AC4_Retrieval_error_rejects_only_that_seed()
     {
         _retriever.Setup(r => r.FindRelatedAsync(2, It.IsAny<CancellationToken>()))

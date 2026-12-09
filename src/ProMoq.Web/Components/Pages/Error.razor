@@ -4,14 +4,14 @@
 @* Shown when a page request fails outside the error boundary. Fixed copy only; the details are in the log. *@
 <PageTitle>Error · ProMoq</PageTitle>
 
-<h1 class="mb-4">Something went wrong</h1>
-
-<p>We couldn't load this page. Please try again in a moment.</p>
+<PageHeader Title="Something went wrong" Description="We couldn't load this page. Please try again in a moment." />
 
 @if (ShowRequestId)
 {
-    <p class="mt-4">If it keeps happening, quote this reference: <code class="break-all">@RequestId</code></p>
+    <p>If it keeps happening, quote this reference: <code class="break-all">@RequestId</code></p>
 }
+
+<p><a href="">Go to the home page</a></p>
 
 @code {
     [CascadingParameter]

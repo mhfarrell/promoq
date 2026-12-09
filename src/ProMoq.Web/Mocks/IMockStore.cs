@@ -29,10 +29,10 @@ public interface IMockStore
 
     /// <summary>
     /// Settles a Generating mock once every question is done: Ready if any passed, otherwise Failed with
-    /// <see cref="MockMessages.NoneGenerated"/> when nothing was generated, else <see cref="MockMessages.NonePassed"/>.
-    /// Returns the final progress.
+    /// <paramref name="noneGeneratedReason"/> when nothing was generated (<see cref="MockMessages.NoneGenerated"/> or
+    /// a cause-specific message, S3.2.5), else <see cref="MockMessages.NonePassed"/>. Returns the final progress.
     /// </summary>
-    Task<MockProgress> FinishAsync(Guid mockId, CancellationToken cancellationToken);
+    Task<MockProgress> FinishAsync(Guid mockId, string noneGeneratedReason, CancellationToken cancellationToken);
 
     /// <summary>
     /// Settles a Generating mock whose run stopped early, the way startup recovery does: Ready if any question passed
