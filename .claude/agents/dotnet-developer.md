@@ -22,7 +22,7 @@ ASP.NET Core on current LTS .NET, PostgreSQL via Entity Framework Core (Npgsql),
 - The LLM provider sits behind an interface so it can be swapped or faked in tests.
 - Treat uploaded PDFs and model output as untrusted: size limits, content-type checks, no path traversal, structured parsing of model output with validation.
 - Add or update tests with every behaviour change: xUnit unit tests with Moq for dependencies, integration tests via `WebApplicationFactory` against Testcontainers Postgres.
-- In a worktree, send one simple command per call from the worktree root: no `cd … &&` chains and no heredocs piped into interpreters. Edit files with Edit/Write (CLAUDE.md "Shell and naming").
+- In a worktree, send one simple command per call from the worktree root: no `cd … &&` chains, no heredocs piped into interpreters and no scripts with computed paths. Prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`. Edit files with Edit/Write (CLAUDE.md "Shell and naming").
 
 ## Review mode
 When the prompt says you are reviewing, do not edit files, except the one findings file the review brief names (an absolute path in the orchestrator's scratchpad). Report findings in the format the calling skill gives you. Focus on: correctness, async/threading bugs, EF Core misuse (N+1, tracking leaks, unsafe raw SQL, migrations that lose data), disposal and resource leaks, injection, authz gaps, unbounded memory or cost (large PDFs, runaway generation loops), error handling that swallows failures, and missing tests for changed behaviour.
