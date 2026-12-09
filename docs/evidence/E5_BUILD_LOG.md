@@ -43,9 +43,9 @@ Counts are from local runs: CI has no .NET build or test job until E6.
 | `dotnet build ProMoq.slnx` (merged) | 0 warnings, 0 errors |
 | Unit tests (merged) | 480/480 pass |
 | Integration tests (merged, Testcontainers) | 117/117 pass |
-| No AI (D2) | The strict-mock host test runs `GetAsync` before submit (NotSubmitted), `ListAsync` and `GetAsync` after it, and GETs `/results/{id}` (200). `VerifyNoOtherCalls()` passes on both providers |
+| No AI (D2) | The strict-mock host test checks the service and the pages:<br>• Before submit, `GetAsync` returns NotSubmitted, and `/results/{id}` shows the not-submitted marker with no explanation.<br>• After submit, `ListAsync` and `GetAsync` return the attempt, `/results/{id}` shows the score and the explanation with no load error, and `/results` links to the attempt.<br>`VerifyNoOtherCalls()` passes on both providers |
 | Compose | `docker compose up --build` on port 8090 (8080 was taken by another project): healthy, `/results` serves 200 |
-| 360px layout | Not checked in a browser yet (see the PR) |
+| 360px layout | Deferred to E6: a Playwright check at a 360px viewport on `/results` and `/results/{id}`, with a question open and a long unbroken document name |
 
 ### AC → test map
 | AC | Tests |
@@ -53,7 +53,24 @@ Counts are from local runs: CI has no .NET build or test job until E6.
 | S5.1.1 AC1 score as number and %, each question ✔/✘ | `AttemptResultPageTests` (S5_1_1_AC1_*); `AttemptReviewTests` correct, wrong and unanswered |
 | S5.1.1 AC2 expand: my answer, correct answer styled when different, explanation | `AttemptResultPageTests` (S5_1_1_AC2_*, including unanswered) |
 | S5.1.1 AC3 past attempts, date and score, newest first | `ResultsPageTests`; `AttemptReviewTests` list order and submitted-only |
-| S5.1.2 AC1 one source: name, page, excerpt, link to the passage view | `AttemptResultPageTests` (S5_1_2_AC1_*); `AttemptReviewTests` one source; `ReviewExcerptTests` |
+| S5.1.2 AC1 one source: name, page, excerpt, link to the passage view | `AttemptResultPageTests` (S5_1_2_AC1_*); `AttemptReviewTests` one source, which also follows the source link through the real host to the passage view; `ReviewExcerptTests` |
 | S5.1.2 AC2 two documents → both linked, "Backed by 2 sources" | `AttemptResultPageTests` (S5_1_2_AC2_*); `AttemptReviewTests` two documents and source order |
 | S5.1.2 AC3 missing passage → "source removed", the rest works | `AttemptResultPageTests` (S5_1_2_AC3_*); `AttemptReviewTests` deleted passage |
 | D6 untrusted text | `AttemptResultPageTests` hostile text rendered escaped; `AttemptReviewTests` hostile name and text round-trip |
+
+## Review (PR #19)
+- **Deep review:** `docs/evidence/reviews/2026-12-09-pr19-e5-review.md`. The verdict was **approve with fixes**, with no critical, high or behaviour-changing medium.
+- **Fixed:**
+  - F8 (medium, changes behaviour: no): a test for the review page's retry.
+  - F3/F6/F11: the host test now checks the page bodies, not just the 200 status.
+  - C2: a link-follow test from a review source to the passage view.
+  - F9: a test for changing the attempt on the same page.
+- **Rejected:**
+  - F5: attempts are unique per mock.
+  - F7: a tie-break test would be flaky and adds little.
+  - F10: needs a hand-edited database.
+- **Deferred to E6** (recorded in `docs/spec/BACKLOG.md`):
+  - F1: focus after a retry.
+  - F2: the prerender double load.
+  - F4: the 360px check.
+  - C1: losing your place when coming back from a source.
