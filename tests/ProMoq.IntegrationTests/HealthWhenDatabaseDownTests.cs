@@ -57,12 +57,6 @@ public sealed class HealthWhenDatabaseDownTests : IAsyncLifetime
 
         ready.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable, "the database is down");
         live.StatusCode.Should().Be(HttpStatusCode.OK, "liveness doesn't depend on the database");
-    }
-
-    [Fact]
-    public void Startup_clears_leftover_uploads_in_its_own_folder_only()
-    {
-        // Gone from the test's folder, so startup cleaned there and not in the default folder.
-        File.Exists(LeftoverUpload).Should().BeFalse();
+        File.Exists(LeftoverUpload).Should().BeFalse("startup clears leftover uploads in the configured folder");
     }
 }
