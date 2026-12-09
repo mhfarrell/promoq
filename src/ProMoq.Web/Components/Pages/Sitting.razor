@@ -6,131 +6,139 @@
 
 <PageTitle>Mock · ProMoq</PageTitle>
 
-<h1 class="mb-4">Mock</h1>
+<PageHeader Title="Mock" Description="@(_view is { Submitted: false, Questions.Count: > 0 } && _refusal is null ? "Choose one answer per question. Each answer saves as you choose it." : null)" />
 
-@* One heading for every state, so focus can move to it when the view or the question changes. *@
-<h2 id="section-heading" tabindex="-1" @ref="_heading" class="mb-2" data-testid="section-heading">@HeadingText</h2>
+<div class="@PanelClass">
+    @* One heading for every state, so focus can move to it when the view or the question changes. *@
+    <h2 id="section-heading" tabindex="-1" @ref="_heading" class="mt-0 mb-3" data-testid="section-heading">@HeadingText</h2>
 
-@if (_refusal is not null)
-{
-    <section aria-labelledby="section-heading" data-testid="refused">
-        <p class="mb-3" data-testid="refusal">@_refusal</p>
-        <div class="flex flex-wrap gap-x-4 gap-y-2">
-            @if (_refusalStatus == StartAttemptStatus.StillGenerating)
-            {
-                <a href="@($"mocks/new?mock={MockId}")" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
-                   data-testid="progress-link">See its progress</a>
-            }
-            <a href="mocks/new" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
-               data-testid="new-mock-link">Set up a new mock</a>
-        </div>
-    </section>
-}
-else if (_loadError is not null)
-{
-    <section aria-labelledby="section-heading">
-        <div role="alert" data-testid="load-error">
-            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_loadError</FluentMessageBar>
-        </div>
-        <div class="mt-2 flex flex-wrap gap-2">
-            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="RetryAsync" data-testid="retry">Try again</FluentButton>
-            <a href="mocks/new" class="self-center rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
-               data-testid="new-mock-link">Set up a new mock</a>
-        </div>
-    </section>
-}
-else if (_view is null)
-{
-    <p data-testid="loading">Loading your mock…</p>
-}
-else if (_view.Submitted)
-{
-    <section aria-labelledby="section-heading" data-testid="result">
-        @if (_lockedNotice)
-        {
-            <p class="mb-2" data-testid="locked">@ExamMessages.Locked</p>
-        }
-        @if (_view.Score is { } score)
-        {
-            <p class="m-0 text-lg font-semibold" data-testid="score">@ScoreText(score)</p>
-        }
-        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-            <a href="@ReviewText.ResultHref(_view.AttemptId)" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
-               data-testid="results-link">See each question and its sources</a>
-            <a href="mocks/new" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
-               data-testid="new-mock-link">Set up a new mock</a>
-        </div>
-    </section>
-}
-else if (_view.Questions.Count == 0)
-{
-    <p data-testid="empty">@ExamMessages.NoQuestions</p>
-}
-else
-{
-    var question = _view.Questions[_index];
-    var number = question.Number;
-    var selected = Selected(number);
-
-    <section aria-labelledby="section-heading" data-testid="sitting">
-        <fieldset @key="number" class="m-0 min-w-0 border-0 p-0" disabled="@(_submitting || !RendererInfo.IsInteractive)" data-testid="question">
-            <legend class="mb-3 whitespace-pre-line break-words p-0 font-semibold" data-testid="stem">@question.Stem</legend>
-            <div class="flex flex-col gap-2">
-                @for (var i = 0; i < question.Options.Count; i++)
+    @if (_refusal is not null)
+    {
+        <section aria-labelledby="section-heading" data-testid="refused">
+            <p class="mt-0 mb-4 wrap-anywhere" data-testid="refusal">@_refusal</p>
+            <div class="flex flex-wrap gap-x-4 gap-y-2">
+                @if (_refusalStatus == StartAttemptStatus.StillGenerating)
                 {
-                    var option = i;
-                    <label class="flex cursor-pointer items-start gap-2 rounded border border-solid p-2" data-testid="option">
-                        <input type="radio" name="@($"question-{number}")" value="@option" checked="@(selected == option)"
-                               class="mt-1 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
-                               @onchange="() => SelectAsync(number, option)" />
-                        <span class="min-w-0 break-words">@question.Options[option]</span>
-                    </label>
+                    <a href="@($"mocks/new?mock={MockId}")" class="@LinkClass" data-testid="progress-link">See its progress</a>
+                }
+                <a href="mocks/new" class="@LinkClass" data-testid="new-mock-link">Set up a new mock</a>
+            </div>
+        </section>
+    }
+    else if (_loadError is not null)
+    {
+        <section aria-labelledby="section-heading">
+            <div role="alert" data-testid="load-error">
+                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_loadError</FluentMessageBar>
+            </div>
+            <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="RetryAsync" data-testid="retry">Try again</FluentButton>
+                <a href="mocks/new" class="self-center @LinkClass" data-testid="new-mock-link">Set up a new mock</a>
+            </div>
+        </section>
+    }
+    else if (_view is null)
+    {
+        <p class="m-0" data-testid="loading">Loading your mock…</p>
+    }
+    else if (_view.Submitted)
+    {
+        <section aria-labelledby="section-heading" data-testid="result">
+            @if (_lockedNotice)
+            {
+                <p class="mt-0 mb-3" data-testid="locked">@ExamMessages.Locked</p>
+            }
+            @if (_view.Score is { } score)
+            {
+                <p class="mt-0 mb-4 text-2xl font-semibold" data-testid="score">@ScoreText(score)</p>
+            }
+            <div class="flex flex-wrap gap-x-4 gap-y-2">
+                <a href="@ReviewText.ResultHref(_view.AttemptId)" class="@LinkClass" data-testid="results-link">See each question and its sources</a>
+                <a href="mocks/new" class="@LinkClass" data-testid="new-mock-link">Set up a new mock</a>
+            </div>
+        </section>
+    }
+    else if (_view.Questions.Count == 0)
+    {
+        <p class="m-0" data-testid="empty">@ExamMessages.NoQuestions</p>
+    }
+    else
+    {
+        var question = _view.Questions[_index];
+        var number = question.Number;
+        var selected = Selected(number);
+
+        <section aria-labelledby="section-heading" data-testid="sitting">
+            @* Not a live region: the heading already names the question, and the announcer below speaks the changes. *@
+            <div class="mb-5">
+                <p id="answered-text" class="mt-0 mb-1" data-testid="answered">@AnsweredText</p>
+                <FluentProgressBar Class="block w-full" Min="0" Max="@_view.Questions.Count" Value="@AnsweredCount"
+                                   aria-labelledby="answered-text" data-testid="answered-bar" />
+            </div>
+
+            <fieldset @key="number" class="m-0 min-w-0 border-0 p-0" disabled="@(_submitting || !RendererInfo.IsInteractive)" data-testid="question">
+                <legend class="mb-4 max-w-full whitespace-pre-line wrap-anywhere p-0 text-lg font-semibold" data-testid="stem">@question.Stem</legend>
+                <div class="flex flex-col gap-3">
+                    @for (var i = 0; i < question.Options.Count; i++)
+                    {
+                        var option = i;
+                        <label class="@OptionClass" data-testid="option">
+                            <input type="radio" name="@($"question-{number}")" value="@option" checked="@(selected == option)"
+                                   class="m-0 mt-0.5 size-5 shrink-0 accent-[var(--colorBrandBackground)] @FocusClass"
+                                   @onchange="() => SelectAsync(number, option)" />
+                            <span class="min-w-0 wrap-anywhere">@question.Options[option]</span>
+                        </label>
+                    }
+                </div>
+            </fieldset>
+
+            @if (_saveError is not null)
+            {
+                <div role="alert" class="mt-4" data-testid="save-error">
+                    <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@_saveError</FluentMessageBar>
+                </div>
+            }
+
+            <nav aria-label="Questions" class="mt-5 flex flex-wrap justify-between gap-2">
+                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="Previous" Disabled="@(_index == 0)"
+                              data-testid="previous">Previous</FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="Next" Disabled="@(_index == _view.Questions.Count - 1)"
+                              data-testid="next">Next</FluentButton>
+            </nav>
+
+            <div class="mt-6 border-0 border-t border-solid border-[var(--colorNeutralStroke2)] pt-5">
+                @if (_confirming)
+                {
+                    <div class="rounded-[var(--borderRadiusMedium)] border border-solid border-[var(--colorNeutralStroke1)] bg-[var(--colorNeutralBackground2)] p-4"
+                         data-testid="confirm">
+                        <p id="confirm-text" tabindex="-1" @ref="_confirmText" class="mt-0 mb-3" data-testid="confirm-text">@ExamMessages.UnansweredConfirm(_confirmCount)</p>
+                        <div class="flex flex-wrap gap-2">
+                            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SubmitAsync" Disabled="_submitting" Loading="_submitting"
+                                          aria-describedby="confirm-text" data-testid="confirm-submit">Submit anyway</FluentButton>
+                            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="CancelConfirm" Disabled="_submitting"
+                                          data-testid="cancel-submit">Keep answering</FluentButton>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                        <p id="submit-help" class="m-0">Submit when you're done; you can't change answers afterwards.</p>
+                        <FluentButton @ref="_submitButton" Appearance="ButtonAppearance.Primary" OnClick="RequestSubmitAsync"
+                                      Disabled="@(_submitting || _preparing)" Loading="@(_submitting || _preparing)" aria-describedby="submit-help" data-testid="submit">Submit</FluentButton>
+                    </div>
+                }
+
+                @if (_submitError is not null)
+                {
+                    <div role="alert" class="mt-4" data-testid="submit-error">
+                        <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_submitError</FluentMessageBar>
+                    </div>
                 }
             </div>
-        </fieldset>
-
-        @if (_saveError is not null)
-        {
-            <div role="alert" class="mt-3" data-testid="save-error">
-                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">@_saveError</FluentMessageBar>
-            </div>
-        }
-
-        <nav aria-label="Questions" class="mt-4 flex flex-wrap gap-2">
-            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="Previous" Disabled="@(_index == 0)"
-                          data-testid="previous">Previous</FluentButton>
-            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="Next" Disabled="@(_index == _view.Questions.Count - 1)"
-                          data-testid="next">Next</FluentButton>
-        </nav>
-
-        <div class="mt-6">
-            @if (_confirming)
-            {
-                <div class="rounded border border-solid p-3" data-testid="confirm">
-                    <p id="confirm-text" tabindex="-1" @ref="_confirmText" class="mb-3" data-testid="confirm-text">@ExamMessages.UnansweredConfirm(_confirmCount)</p>
-                    <div class="flex flex-wrap gap-2">
-                        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SubmitAsync" Disabled="_submitting" Loading="_submitting"
-                                      aria-describedby="confirm-text" data-testid="confirm-submit">Submit anyway</FluentButton>
-                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="CancelConfirm" Disabled="_submitting"
-                                      data-testid="cancel-submit">Keep answering</FluentButton>
-                    </div>
-                </div>
-            }
-            else
-            {
-                <FluentButton @ref="_submitButton" Appearance="ButtonAppearance.Primary" OnClick="RequestSubmitAsync"
-                              Disabled="@(_submitting || _preparing)" Loading="@(_submitting || _preparing)" data-testid="submit">Submit</FluentButton>
-            }
-
-            @if (_submitError is not null)
-            {
-                <div role="alert" class="mt-3" data-testid="submit-error">
-                    <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_submitError</FluentMessageBar>
-                </div>
-            }
-        </div>
-    </section>
-}
+        </section>
+    }
+</div>
 
 @* Always rendered so screen readers pick up later changes: the question number, then the score. *@
 <p role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-testid="announcer">@_announcement</p>
