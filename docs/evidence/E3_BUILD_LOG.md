@@ -61,5 +61,20 @@ Branch `feat/e3-question-generation`, from `dev` at `fe5b7f3`.
 - **No vector index.** The cosine query does a sequential scan over usable passages. That's fine at textbook scale (about 40k rows); an HNSW index needs its own migration.
 - **A zero vector gives a NaN similarity.** pgvector's cosine distance on a zero-norm vector is NaN, and `EmbeddingChecks` doesn't reject zero vectors. Voyage doesn't return them.
 - **Generate needs at least 5 possible questions.** Because the minimum is 5, a library with 1–4 usable passages disables Generate as well as an empty one. That's stricter than S4.1.1 AC2's "no Ready documents" wording.
-- **Worst-case wait per question.** It can reach about 3 × 300 s if the API keeps timing out: SDK retries times the request timeout, plus the pipeline's one retry.
+- **Worst-case wait per question.** It can reach up to 12 × 300 s (about 60 min) per question: 3 SDK attempts per call, up to 2 generate and 2 check calls.
+- **S3.2.4 AC2 is partial** until E4 adds `/mocks/{id}`.
+- **S3.2.2 AC2's model half** waits for the AI evaluation suite (E6).
+- **F8: no cap on queued mocks.** Use an in-process guard on `MockQueue` with S5.1.1.
+- **C3:** set k8s `strategy: Recreate` for E6.
+- **F1 rider:** a settle write that throws leaves the mock Generating until restart.
+- **F6 rider:** one repeatable store error still cancels the remaining seeds.
+- **H1:** cross-document retrieval may be crowded out by a seed's own neighbours; measure it in AiEvals.
+- **H2:** the seed isn't required among the citations, so questions can drift to clustered neighbours.
+- **H3:** a max_tokens cut-off is retried with the same budget, so the failure is billed twice.
+- **H4:** no filter on seed quality, so index pages and captions can become seeds.
+- **H5:** no live call has run, so the fallback beta is unverified.
+- **Recommended live smoke test:** one 5-question mock with real keys before E4 relies on Claude output. Record whether the API accepts the schema, effort and fallback beta, the spread of correct-answer positions, the share of questions citing the seed, and any max_tokens stops.
 - **Still open from E2:** the Q2 manual checks (whole-book browser upload, one small PDF with live Voyage) and Q5 (lenient parsing hides damaged pages).
+
+## Review
+See `docs/evidence/reviews/2026-12-09-e3-question-generation.md`. Verdict: approve with fixes.
