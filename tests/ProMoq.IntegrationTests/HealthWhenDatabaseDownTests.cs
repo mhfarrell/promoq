@@ -12,7 +12,9 @@ namespace ProMoq.IntegrationTests;
 /// </summary>
 public sealed class HealthWhenDatabaseDownTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("pgvector/pgvector:pg17")
+        .WithPassword(Guid.NewGuid().ToString("N")) // Unique, so a reused port can't reach another test database.
+        .Build();
     private WebApplicationFactory<Program>? _app;
 
     public async Task InitializeAsync()

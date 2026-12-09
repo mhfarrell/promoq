@@ -19,8 +19,9 @@ internal sealed partial class ApiExceptionHandler(IProblemDetailsService problem
         var reference = ErrorReference(httpContext);
         if (!ErrorHandlingExtensions.IsApiPath(path))
         {
-            // The middleware logs the exception itself; this line ties it to the reference the Error page shows.
-            LogPageError(logger, httpContext.Request.Method, path, reference);
+            // The middleware also logs the exception; this entry carries it with the reference the Error page shows,
+            // so one log line has both.
+            LogPageError(logger, exception, httpContext.Request.Method, path, reference);
             return false;
         }
 
@@ -51,5 +52,5 @@ internal sealed partial class ApiExceptionHandler(IProblemDetailsService problem
 
     [LoggerMessage(Level = LogLevel.Error,
         Message = "Unhandled exception on page request {Method} {Path}; showing the Error page (reference {TraceId})")]
-    private static partial void LogPageError(ILogger logger, string method, PathString path, string traceId);
+    private static partial void LogPageError(ILogger logger, Exception exception, string method, PathString path, string traceId);
 }
