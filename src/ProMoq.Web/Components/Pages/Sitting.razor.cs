@@ -34,6 +34,8 @@ public sealed partial class Sitting : IDisposable
     private bool _confirming;
     private int _confirmCount;
     private bool _submitting;
+    // Submit pressed, waiting for pending saves before counting the gaps.
+    private bool _preparing;
     private int _saveStamp;
     // Saves run one after another, so the server sees them in the order they were chosen.
     private Task _saveTail = Task.CompletedTask;
@@ -231,8 +233,10 @@ public sealed partial class Sitting : IDisposable
             return;
         }
 
-        // Show the choice straight away; it's reverted below if the save fails.
+        // Show the choice straight away; it's reverted below if the save fails. An open confirm panel's count is now
+        // stale, so close it; Submit counts again.
         _saveError = null;
+        _confirming = false;
         _shown[number] = option;
         var stamp = ++_saveStamp;
         _latestSave[number] = stamp;
@@ -259,7 +263,11 @@ public sealed partial class Sitting : IDisposable
                 if (_latestSave.TryGetValue(number, out var latest) && latest == stamp)
                 {
                     _shown[number] = _saved.GetValueOrDefault(number);
-                    _saveError = ExamMessages.SaveFailed;
+                    // Name the question when the user has since moved to another one.
+                    var position = _view.Questions.ToList().FindIndex(q => q.Number == number);
+                    _saveError = position == _index || position < 0
+                        ? ExamMessages.SaveFailed
+                        : $"Question {position + 1}: {ExamMessages.SaveFailed}";
                 }
 
                 break;
@@ -345,14 +353,24 @@ public sealed partial class Sitting : IDisposable
 
     private async Task RequestSubmitAsync()
     {
-        if (_view is not { Submitted: false } || _submitting || _confirming)
+        if (_view is not { Submitted: false } || _submitting || _preparing || _confirming)
         {
             return;
         }
 
         _submitError = null;
-        // Let pending saves land (or revert) first, so the count matches what the server will mark.
-        await _saveTail;
+        // Let pending saves land (or revert) first, so the count matches what the server will mark. Busy meanwhile,
+        // so Submit doesn't look dead on a slow connection.
+        _preparing = true;
+        try
+        {
+            await _saveTail;
+        }
+        finally
+        {
+            _preparing = false;
+        }
+
         if (_view is not { Submitted: false })
         {
             return;

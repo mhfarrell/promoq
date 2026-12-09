@@ -109,7 +109,7 @@ else
             else
             {
                 <FluentButton @ref="_submitButton" Appearance="ButtonAppearance.Primary" OnClick="RequestSubmitAsync"
-                              Disabled="_submitting" Loading="_submitting" data-testid="submit">Submit</FluentButton>
+                              Disabled="@(_submitting || _preparing)" Loading="@(_submitting || _preparing)" data-testid="submit">Submit</FluentButton>
             }
 
             @if (_submitError is not null)
