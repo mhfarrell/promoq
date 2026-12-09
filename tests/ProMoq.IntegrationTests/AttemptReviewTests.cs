@@ -103,6 +103,20 @@ public class AttemptReviewTests(PostgresAppFactory factory)
     }
 
     [Fact]
+    [Trait("Story", "S5.1.2 AC2")]
+    public async Task S5_1_2_AC2_Source_order()
+    {
+        // Ordinal name order puts "Z" before "b"; within a document, page order beats insertion order.
+        var lower = await SeedDocumentAsync("b.pdf", (9, "Page nine."), (4, "Page four."));
+        var upper = await SeedDocumentAsync("Z.pdf", (1, "Page one."));
+        var seeded = await SeedAttemptAsync(Start, 0, Question(0, 1, lower[0], lower[1], upper[0]));
+
+        var question = (await Review.GetAsync(seeded.AttemptId, CancellationToken.None)).Review!.Questions.Single();
+
+        question.Sources.Select(s => s.PassageId).Should().Equal(upper[0], lower[1], lower[0]);
+    }
+
+    [Fact]
     [Trait("Story", "S5.1.2 AC3")]
     public async Task S5_1_2_AC3_Removed()
     {
