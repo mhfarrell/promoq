@@ -18,10 +18,13 @@ public static class ClaudeOutput
 
     public const string No = "no";
 
+    /// <summary>The problem code for "no problem found"; the only one a pass may carry.</summary>
+    public const string NoProblem = "none";
+
     /// <summary>The check's problem codes, and the fixed log text each maps to (no model text reaches the log).</summary>
     public static IReadOnlyDictionary<string, string> CheckProblems { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["none"] = "The check answered no without naming a problem.",
+        [NoProblem] = "The check answered no without naming a problem.",
         ["marked_answer_wrong"] = "The cited passages don't support the marked answer.",
         ["another_option_correct"] = "Another option is also correct according to the cited passages.",
         ["not_answerable"] = "The cited passages don't contain enough to decide.",
@@ -138,6 +141,8 @@ public static class ClaudeOutput
 
         return answer switch
         {
+            // A yes that still names a problem contradicts itself, so it's treated as a no.
+            Yes when problem != NoProblem => QuestionCheck.Fail(reason),
             Yes => QuestionCheck.Pass,
             No => QuestionCheck.Fail(reason),
             _ => throw Invalid("answer is neither yes nor no"),

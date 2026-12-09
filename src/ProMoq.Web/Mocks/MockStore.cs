@@ -104,12 +104,12 @@ public sealed class MockStore(IDbContextFactory<AppDbContext> dbFactory, TimePro
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         // Every question of this mock is done by now, so nothing else writes its counts.
-        var passed = await db.Mocks
+        var counts = await db.Mocks
             .Where(m => m.Id == mockId)
-            .Select(m => m.PassedCount)
+            .Select(m => new { m.PassedCount, m.GeneratedCount })
             .SingleAsync(cancellationToken);
-        var status = passed > 0 ? MockStatus.Ready : MockStatus.Failed;
-        var reason = passed > 0 ? null : MockMessages.NonePassed;
+        var status = counts.PassedCount > 0 ? MockStatus.Ready : MockStatus.Failed;
+        var reason = MockMessages.Finished(counts.PassedCount, counts.GeneratedCount);
         await db.Mocks
             .Where(m => m.Id == mockId && m.Status == MockStatus.Generating)
             .ExecuteUpdateAsync(
@@ -120,14 +120,24 @@ public sealed class MockStore(IDbContextFactory<AppDbContext> dbFactory, TimePro
             ?? throw new InvalidOperationException($"Mock {mockId} disappeared while finishing.");
     }
 
-    public async Task FailAsync(Guid mockId, string reason)
+    public async Task SettleAsync(Guid mockId, string reason)
     {
         await using var db = await dbFactory.CreateDbContextAsync(CancellationToken.None);
+        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+
+        // Same rule as startup recovery: questions that passed were saved one by one, so they can still be sat.
+        await db.Mocks
+            .Where(m => m.Id == mockId && m.Status == MockStatus.Generating && m.PassedCount > 0)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(m => m.Status, MockStatus.Ready).SetProperty(m => m.FailureReason, (string?)null),
+                CancellationToken.None);
         await db.Mocks
             .Where(m => m.Id == mockId && m.Status == MockStatus.Generating)
             .ExecuteUpdateAsync(
                 s => s.SetProperty(m => m.Status, MockStatus.Failed).SetProperty(m => m.FailureReason, reason),
                 CancellationToken.None);
+
+        await transaction.CommitAsync(CancellationToken.None);
     }
 
     public async Task<MockRecovery> RecoverInterruptedAsync(CancellationToken cancellationToken)

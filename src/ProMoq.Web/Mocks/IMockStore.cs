@@ -29,12 +29,17 @@ public interface IMockStore
 
     /// <summary>
     /// Settles a Generating mock once every question is done: Ready if any passed, otherwise Failed with
-    /// <see cref="MockMessages.NonePassed"/>. Returns the final progress.
+    /// <see cref="MockMessages.NoneGenerated"/> when nothing was generated, else <see cref="MockMessages.NonePassed"/>.
+    /// Returns the final progress.
     /// </summary>
     Task<MockProgress> FinishAsync(Guid mockId, CancellationToken cancellationToken);
 
-    /// <summary>Marks a Generating mock Failed with a plain reason. Not cancellable: it runs after the work stopped.</summary>
-    Task FailAsync(Guid mockId, string reason);
+    /// <summary>
+    /// Settles a Generating mock whose run stopped early, the way startup recovery does: Ready if any question passed
+    /// (they're stored and can be sat, S3.2.4 AC2), otherwise Failed with <paramref name="reason"/>. Not cancellable: it
+    /// runs after the work stopped.
+    /// </summary>
+    Task SettleAsync(Guid mockId, string reason);
 
     /// <summary>
     /// Settles mocks a previous run left Generating: Ready if any question passed, otherwise Failed with

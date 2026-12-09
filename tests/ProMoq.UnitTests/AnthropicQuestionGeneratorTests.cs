@@ -279,6 +279,20 @@ public class AnthropicQuestionGeneratorTests
     }
 
     [Theory]
+    [InlineData("marked_answer_wrong", "don't support the marked answer")]
+    [InlineData("another_option_correct", "Another option is also correct")]
+    [InlineData("not_answerable", "don't contain enough")]
+    public async Task S3_2_3_AC2_A_yes_with_a_problem_fails(string problem, string reason)
+    {
+        _handler.Reply(Message(CheckJson("yes", problem)));
+
+        var check = await Create().CheckAsync(Checked, Passages, CancellationToken.None);
+
+        check.Passed.Should().BeFalse();
+        check.Reason.Should().Contain(reason);
+    }
+
+    [Theory]
     [InlineData("{\"answer\": \"maybe\", \"problem\": \"none\"}")]
     [InlineData("{\"answer\": \"yes\", \"problem\": \"made up\"}")]
     [InlineData("{\"answer\": \"yes\"}")]

@@ -41,12 +41,14 @@ public class EmbeddingOptions
     public const int ModelKeyMaxLength = 100;
 
     /// <summary>
-    /// Identifies the vector space: <c>Fake</c> for the Fake provider, otherwise <c>{Provider}:{Model}:{Dimensions}</c>
-    /// (e.g. <c>Voyage:voyage-4:1024</c>). Stamped on every passage when it's embedded (S3.1.1 AC4).
+    /// Identifies the vector space: <c>Fake</c> for the Fake provider (any casing), otherwise
+    /// <c>Voyage:{Model}:{Dimensions}</c> (e.g. <c>Voyage:voyage-4:1024</c>), with the provider's canonical name so the
+    /// casing or spacing of <c>EMBEDDING_PROVIDER</c> never changes the key. Stamped on every passage when it's embedded
+    /// and compared exactly at retrieval (S3.1.1 AC4).
     /// </summary>
     public string ModelKey => AiProviderNames.Is(Provider, AiProviderNames.Fake)
         ? AiProviderNames.Fake
-        : $"{Provider.Trim()}:{Model.Trim()}:{Dimensions}";
+        : $"{AiProviderNames.Voyage}:{Model.Trim()}:{Dimensions}";
 
     /// <summary>How long one HTTP request may take.</summary>
     public int RequestTimeoutSeconds { get; set; } = 120;

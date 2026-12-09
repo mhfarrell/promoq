@@ -295,6 +295,32 @@ public class MockBuilderTests
         _store.FailureReason.Should().Be(MockMessages.Unexpected);
     }
 
+    [Fact]
+    public async Task S3_2_4_AC2_Store_failure_keeps_passed()
+    {
+        _store.SaveFailure = new InvalidOperationException("database down");
+        _store.FailingSave = 3;
+
+        await Build(maxParallel: 1);
+
+        _store.Status.Should().Be(MockStatus.Ready, "the two saved questions can still be sat");
+        _store.Passed.Should().Be(2);
+        _store.FailureReason.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task S3_2_3_AC3_Nothing_generated_says_so()
+    {
+        _generator.Setup(g => g.GenerateAsync(It.IsAny<IReadOnlyList<SourcePassage>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("unauthorised"));
+
+        await Build();
+
+        _store.Status.Should().Be(MockStatus.Failed);
+        _store.FailureReason.Should().Be(MockMessages.NoneGenerated);
+        (_store.Generated, _store.Passed, _store.Rejected).Should().Be((0, 0, 5));
+    }
+
     private static IReadOnlyList<RetrievedPassage> Related(long seed) =>
     [
         new(seed, DocA, 1, $"Seed passage {seed}", 1),
