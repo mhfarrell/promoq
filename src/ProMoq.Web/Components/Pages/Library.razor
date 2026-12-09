@@ -84,6 +84,7 @@
         </ul>
     }
 
-    @* Always rendered so screen readers pick up later changes; only status transitions are written here. *@
+    @* Always rendered so screen readers pick up later changes; upload summaries and status transitions are written here,
+       through Announce in the code-behind so a repeated message still changes the DOM text. *@
     <p role="status" aria-live="polite" class="sr-only" data-testid="announcer">@_announcement</p>
 </section>

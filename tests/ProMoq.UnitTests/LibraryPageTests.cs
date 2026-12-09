@@ -138,6 +138,42 @@ public sealed class LibraryPageTests : BunitContext
     }
 
     [Fact]
+    public async Task RepeatSummaryStillChanges()
+    {
+        _library.Setup(l => l.UploadAsync("x.pdf", It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UploadResult.Rejected("PDF files only"));
+        var cut = Render<Library>();
+
+        await Choose(cut, File("x.pdf"));
+        var first = cut.Find("[data-testid=announcer]").TextContent;
+        await Choose(cut, File("x.pdf"));
+        var second = cut.Find("[data-testid=announcer]").TextContent;
+
+        // A polite live region is silent unless its DOM text changes, even when the message itself repeats.
+        first.Trim().Should().Be("Upload finished: 0 of 1 files accepted. x.pdf: PDF files only.");
+        second.Trim().Should().Be(first.Trim());
+        second.Should().NotBe(first);
+    }
+
+    [Fact]
+    public async Task SummaryKeptWithStatusChange()
+    {
+        var book = Doc("Book.pdf", 10, DocumentStatus.Processing, pagesDone: 4);
+        _lists.Enqueue([book]);
+        _lists.Enqueue([book with { Status = DocumentStatus.Ready, PagesProcessed = 10 }]);
+        _library.Setup(l => l.UploadAsync("notes.txt", It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UploadResult.Rejected("PDF files only"));
+        var cut = Render<Library>(p => p.Add(l => l.RefreshInterval, TimeSpan.FromHours(1)));
+
+        // The book finishes while the batch uploads; the reload after the batch finds both.
+        await Choose(cut, File("notes.txt"));
+
+        cut.Find("[data-testid=announcer]").TextContent.Should()
+            .Contain("Upload finished: 0 of 1 files accepted.").And.Contain("notes.txt: PDF files only.")
+            .And.Contain("Book.pdf: Ready.");
+    }
+
+    [Fact]
     public async Task S212_OversizeNotStreamed()
     {
         var big = File("big.pdf", size: UploadLimits.MaxBytes + 1);
