@@ -410,9 +410,8 @@ public class ExamSittingTests(PostgresAppFactory factory)
         var reviewed = await review.GetAsync(attemptId, CancellationToken.None);
         reviewed.Status.Should().Be(AttemptReviewStatus.Found);
         reviewed.Review!.Score.Should().Be(new AttemptScore(1, 2));
-        // The results page comes with the E5 UI branch; until then the route is a 404. Either way, no provider call.
         var results = await client.GetAsync($"/results/{attemptId}");
-        results.StatusCode.Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.NotFound);
+        results.StatusCode.Should().Be(HttpStatusCode.OK);
 
         generator.VerifyNoOtherCalls();
         embedder.VerifyNoOtherCalls();
