@@ -362,7 +362,7 @@ public class ExamSittingTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S4.1.2 AC3")]
+    [Trait("Story", "S4.1.2 AC3, D2 (E5 review)")]
     public async Task S4_1_2_AC3_No_AI_while_sitting()
     {
         var mockId = await SeedMockAsync(MockStatus.Ready, 1, 3);
@@ -396,11 +396,23 @@ public class ExamSittingTests(PostgresAppFactory factory)
         sittingPage.Should().NotContain("data-testid=\"load-error\"");
         sittingPage.Should().NotContain(SeededExplanation);
 
+        var review = host.Services.GetRequiredService<IAttemptReview>();
+        (await review.GetAsync(attemptId, CancellationToken.None)).Status.Should().Be(AttemptReviewStatus.NotSubmitted);
+
         (await sitting.SubmitAsync(attemptId, CancellationToken.None)).Should().Be(new AttemptScore(1, 2));
         (await sitting.GetAsync(attemptId, CancellationToken.None))!.Submitted.Should().BeTrue();
         var submitted = await client.GetAsync($"/mocks/{mockId}");
         submitted.StatusCode.Should().Be(HttpStatusCode.OK);
         (await submitted.Content.ReadAsStringAsync()).Should().Contain("1 / 2");
+
+        // Reviewing the marked attempt reads stored data only (E5).
+        (await review.ListAsync(CancellationToken.None)).Should().Contain(a => a.AttemptId == attemptId);
+        var reviewed = await review.GetAsync(attemptId, CancellationToken.None);
+        reviewed.Status.Should().Be(AttemptReviewStatus.Found);
+        reviewed.Review!.Score.Should().Be(new AttemptScore(1, 2));
+        // The results page comes with the E5 UI branch; until then the route is a 404. Either way, no provider call.
+        var results = await client.GetAsync($"/results/{attemptId}");
+        results.StatusCode.Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.NotFound);
 
         generator.VerifyNoOtherCalls();
         embedder.VerifyNoOtherCalls();
