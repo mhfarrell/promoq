@@ -41,6 +41,40 @@ public sealed class NewMockPageTests : BunitContext
     }
 
     [Fact]
+    public void ZeroExplainsModelMismatch()
+    {
+        Possible(0);
+
+        var cut = Render<NewMock>();
+
+        var text = cut.Find("[data-testid=no-material]").TextContent;
+        text.Should().Contain("different embedding provider or model can't be used");
+        text.Should().Contain("upload them again, or reset with docker compose down -v");
+        cut.Find("[data-testid=generate]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=library-link]").GetAttribute("href").Should().Be("library");
+    }
+
+    [Fact]
+    public async Task PollingStopsAfterFailures()
+    {
+        _generator.Setup(g => g.GetProgressAsync(_id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel));
+        var cut = RenderAt(_id.ToString(), Fast);
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=check-again]"), TimeSpan.FromSeconds(10));
+        await Task.Delay(150);
+
+        ProgressCalls().Should().Be(NewMock.MaxProgressFailures);
+        cut.Find("[data-testid=progress-error]").TextContent.Should().Contain("stopped trying");
+        cut.Markup.Should().NotContain(Sentinel);
+
+        cut.Find("[data-testid=check-again]").Click();
+
+        WaitForCalls(NewMock.MaxProgressFailures + 3);
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=check-again]").Should().BeEmpty());
+    }
+
+    [Fact]
     public void S411_TooFewForMinimum()
     {
         Possible(3);
@@ -159,7 +193,7 @@ public sealed class NewMockPageTests : BunitContext
         Generate(cut);
 
         cut.Find("[data-testid=progress-text]").TextContent.Should().Be("6 / 10 ready");
-        cut.Find("[data-testid=rejected]").TextContent.Should().Be("2 questions rejected by checks");
+        cut.Find("[data-testid=rejected]").TextContent.Should().Be("2 questions skipped or rejected");
         var bar = cut.Find("progress");
         bar.GetAttribute("max").Should().Be("10");
         bar.GetAttribute("value").Should().Be("6");
@@ -239,7 +273,7 @@ public sealed class NewMockPageTests : BunitContext
 
         cut.Find("[data-testid=passed-text]").TextContent.Should().Be("8 of 10 questions passed checks.");
         cut.Find("[data-testid=start-link]").GetAttribute("href").Should().Be($"mocks/{_id}");
-        cut.Find("[data-testid=rejected]").TextContent.Should().Be("3 questions rejected by checks");
+        cut.Find("[data-testid=rejected]").TextContent.Should().Be("3 questions skipped or rejected");
     }
 
     [Fact]
@@ -251,7 +285,7 @@ public sealed class NewMockPageTests : BunitContext
         var cut = RenderAt(_id.ToString());
 
         var failed = cut.Find("[data-testid=failed]");
-        failed.GetAttribute("role").Should().Be("alert");
+        failed.HasAttribute("role").Should().BeFalse();
         failed.TextContent.Should().Contain("Claude is unavailable <img src=x>");
         cut.FindAll("img").Should().BeEmpty();
         cut.FindAll("[data-testid=start-link]").Should().BeEmpty();

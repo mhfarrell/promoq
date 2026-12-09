@@ -15,6 +15,10 @@ public sealed partial class NewMock : IDisposable
     private const string LoadFailedMessage = "Couldn't check your material. Try again in a moment.";
     private const string StartFailedMessage = "Couldn't start generating. Try again in a moment.";
     private const string ProgressFailedMessage = "Couldn't check progress. Still trying…";
+    private const string ProgressStoppedMessage = "Couldn't check progress, so we've stopped trying. Generation may still be running.";
+
+    /// <summary>Consecutive failed progress checks before polling stops and "Check again" shows.</summary>
+    public const int MaxProgressFailures = 30;
 
     // U+00A0, written as a number so it stays visible in the source.
     private const char NoBreakSpace = (char)0xA0;
@@ -38,6 +42,8 @@ public sealed partial class NewMock : IDisposable
     private MockProgress? _progress;
     private bool _notFound;
     private string? _progressError;
+    private int _progressFailures;
+    private bool _progressStopped;
     private string? _announcement;
     private bool _announceWithSuffix;
 
@@ -66,7 +72,7 @@ public sealed partial class NewMock : IDisposable
 
     private string NotEnoughText => _possible switch
     {
-        0 or null => "You need at least one Ready document to generate a mock.",
+        0 or null => "You need at least one Ready document to generate a mock. Documents processed with a different embedding provider or model can't be used: upload them again, or reset with docker compose down -v.",
         var n => $"Only {n} {(n == 1 ? "question is" : "questions are")} possible from your material; a mock needs at least {IMockGenerator.MinQuestions}. Add more documents first.",
     };
 
@@ -237,11 +243,18 @@ public sealed partial class NewMock : IDisposable
         }
         catch (Exception ex)
         {
-            // Keep the last counts on screen and keep polling; it may be transient.
-            Logger.LogError(ex, "Checking mock progress failed");
+            // Keep the last counts on screen and keep polling; it may be transient. Log only the first of a run.
             if (_mockId == id)
             {
-                _progressError = ProgressFailedMessage;
+                _progressFailures++;
+                if (_progressFailures == 1)
+                {
+                    Logger.LogWarning(ex, "Checking mock progress failed; retrying");
+                }
+
+                // After a long run of failures, stop and let the user retry rather than polling for ever.
+                _progressStopped = _progressFailures >= MaxProgressFailures;
+                _progressError = _progressStopped ? ProgressStoppedMessage : ProgressFailedMessage;
             }
 
             return;
@@ -254,6 +267,8 @@ public sealed partial class NewMock : IDisposable
         }
 
         _progressError = null;
+        _progressFailures = 0;
+        _progressStopped = false;
         if (latest is null)
         {
             _progress = null;
@@ -277,7 +292,7 @@ public sealed partial class NewMock : IDisposable
     private void EnsurePolling()
     {
         // Also polls when the first check failed (no counts yet), so a resumed page recovers on its own.
-        var unsettled = Generating || (_progress is null && _progressError is not null && !_notFound);
+        var unsettled = !_progressStopped && (Generating || (_progress is null && _progressError is not null && !_notFound));
         if (_rendered && _polling is null && !_disposed.IsCancellationRequested && _mockId is { } id && unsettled)
         {
             _pollStop = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
@@ -301,7 +316,7 @@ public sealed partial class NewMock : IDisposable
                     }
 
                     await RefreshProgressAsync(id);
-                    keepGoing = _mockId == id && (Generating || _progressError is not null) && !_notFound;
+                    keepGoing = _mockId == id && (Generating || _progressError is not null) && !_notFound && !_progressStopped;
                     StateHasChanged();
                 });
 
@@ -331,6 +346,21 @@ public sealed partial class NewMock : IDisposable
         }
     }
 
+    /// <summary>"Check again" after polling gave up: a fresh run of attempts, starting now.</summary>
+    private async Task CheckAgainAsync()
+    {
+        if (_mockId is not { } id)
+        {
+            return;
+        }
+
+        _progressFailures = 0;
+        _progressStopped = false;
+        _progressError = ProgressFailedMessage;
+        await RefreshProgressAsync(id);
+        EnsurePolling();
+    }
+
     private void StopPolling()
     {
         _pollStop?.Cancel();
@@ -343,6 +373,8 @@ public sealed partial class NewMock : IDisposable
         _progress = null;
         _notFound = false;
         _progressError = null;
+        _progressFailures = 0;
+        _progressStopped = false;
         _startError = null;
     }
 
@@ -356,7 +388,7 @@ public sealed partial class NewMock : IDisposable
     private static string ReadyText(MockProgress p) => $"{p.Passed} / {p.Requested} ready";
 
     private static string RejectedText(MockProgress p) =>
-        $"{p.Rejected} {(p.Rejected == 1 ? "question" : "questions")} rejected by checks";
+        $"{p.Rejected} {(p.Rejected == 1 ? "question" : "questions")} skipped or rejected";
 
     private static string PassedText(MockProgress p) => $"{p.Passed} of {p.Requested} questions passed checks.";
 
