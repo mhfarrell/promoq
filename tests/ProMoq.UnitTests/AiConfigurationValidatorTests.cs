@@ -112,16 +112,26 @@ public class AiConfigurationValidatorTests
 
     [Theory]
     [InlineData("")]
+    [InlineData(" ")]
     [InlineData("medium-ish")]
     [InlineData("none")]
     public void Given_Anthropic_with_an_unknown_effort_then_the_error_names_LLM_EFFORT(string effort)
     {
-        var pasted = effort + "-" + SampleKey;
+        var error = Errors(new LlmOptions { Provider = "Anthropic", ApiKey = SampleKey, Effort = effort })
+            .Should().ContainSingle().Subject;
+
+        error.Should().Contain("LLM_EFFORT").And.Contain("medium");
+    }
+
+    [Fact]
+    public void Given_a_key_pasted_into_LLM_EFFORT_then_the_error_does_not_echo_it()
+    {
+        var pasted = "medium-" + SampleKey;
 
         var error = Errors(new LlmOptions { Provider = "Anthropic", ApiKey = SampleKey, Effort = pasted })
             .Should().ContainSingle().Subject;
 
-        error.Should().Contain("LLM_EFFORT").And.Contain("medium").And.NotContain(pasted).And.NotContain(SampleKey);
+        error.Should().Contain("LLM_EFFORT").And.NotContain(pasted).And.NotContain(SampleKey);
     }
 
     [Theory]

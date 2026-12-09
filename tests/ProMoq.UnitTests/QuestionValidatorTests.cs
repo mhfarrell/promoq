@@ -11,7 +11,7 @@ public class QuestionValidatorTests
     private static GeneratedQuestion Valid(
         string stem = "Which bone is the longest?",
         IReadOnlyList<string>? options = null,
-        int correct = 0,
+        int correct = 2,
         string explanation = "The femur is the longest bone.",
         IReadOnlyList<long>? cited = null) =>
         new(stem, options ?? ["Femur", "Tibia", "Humerus", "Radius"], correct, explanation, cited ?? [11, 22]);
@@ -27,7 +27,7 @@ public class QuestionValidatorTests
         result.Question!.Stem.Should().Be("Stem?");
         result.Question.Options.Should().Equal("A", "B", "C", "D");
         result.Question.Explanation.Should().Be("Why.");
-        result.Question.CorrectOptionIndex.Should().Be(0);
+        result.Question.CorrectOptionIndex.Should().Be(2);
         result.Question.CitedPassageIds.Should().Equal(11, 22);
     }
 
@@ -104,11 +104,29 @@ public class QuestionValidatorTests
             .Should().Equal(22, 11);
     }
 
-    [Fact]
-    public void S3_2_3_AC1_Runaway_text_fails()
+    [Theory]
+    [InlineData("stem")]
+    [InlineData("option")]
+    [InlineData("explanation")]
+    public void S3_2_3_AC1_Text_at_the_limit_passes(string field)
     {
-        var longStem = new string('x', QuestionValidator.MaxStemLength + 1);
-
-        QuestionValidator.Validate(Valid(stem: longStem), Retrieved).Defect.Should().Be(QuestionDefect.TooLong);
+        QuestionValidator.Validate(WithLength(field, extra: 0), Retrieved).IsValid.Should().BeTrue();
     }
+
+    [Theory]
+    [InlineData("stem")]
+    [InlineData("option")]
+    [InlineData("explanation")]
+    public void S3_2_3_AC1_Runaway_text_fails(string field)
+    {
+        QuestionValidator.Validate(WithLength(field, extra: 1), Retrieved).Defect.Should().Be(QuestionDefect.TooLong);
+    }
+
+    private static GeneratedQuestion WithLength(string field, int extra) => field switch
+    {
+        "stem" => Valid(stem: new string('s', QuestionValidator.MaxStemLength + extra)),
+        "option" => Valid(options: ["Femur", "Tibia", new string('o', QuestionValidator.MaxOptionLength + extra), "Radius"]),
+        "explanation" => Valid(explanation: new string('e', QuestionValidator.MaxExplanationLength + extra)),
+        _ => throw new ArgumentOutOfRangeException(nameof(field)),
+    };
 }

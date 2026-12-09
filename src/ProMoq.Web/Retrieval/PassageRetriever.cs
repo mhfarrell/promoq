@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Pgvector;
 using Pgvector.EntityFrameworkCore;
 using ProMoq.Web.Ai;
 using ProMoq.Web.Data;
@@ -62,21 +63,7 @@ public sealed class PassageRetriever(
         }
 
         // Deliberate deviation from D1: rank by the seed's stored vector rather than re-embedding its text as a Query.
-        var seedVector = seed.Embedding;
-        var related = await usable
-            .Where(p => p.Id != seedPassageId)
-            .OrderBy(p => p.Embedding!.CosineDistance(seedVector))
-            .ThenBy(p => p.Id)
-            .Take(_maxRelated)
-            .Select(p => new
-            {
-                p.Id,
-                p.DocumentId,
-                p.PageNumber,
-                p.Text,
-                Distance = p.Embedding!.CosineDistance(seedVector),
-            })
-            .ToListAsync(cancellationToken);
+        var related = await RelatedQuery(usable, seedPassageId, seed.Embedding, _maxRelated).ToListAsync(cancellationToken);
 
         var results = new List<RetrievedPassage>(related.Count + 1)
         {
@@ -85,4 +72,21 @@ public sealed class PassageRetriever(
         results.AddRange(related.Select(p => new RetrievedPassage(p.Id, p.DocumentId, p.PageNumber, p.Text, 1d - p.Distance)));
         return results;
     }
+
+    /// <summary>
+    /// The nearest passages to <paramref name="seedVector"/> by pgvector cosine distance, ranked in the database.
+    /// Public so a test can check the SQL it translates to (S3.1.1 AC3).
+    /// </summary>
+    public static IQueryable<RelatedRow> RelatedQuery(
+        IQueryable<Passage> usable, long seedPassageId, Vector seedVector, int maxRelated) =>
+        usable
+            .Where(p => p.Id != seedPassageId)
+            .OrderBy(p => p.Embedding!.CosineDistance(seedVector))
+            .ThenBy(p => p.Id)
+            .Take(maxRelated)
+            .Select(p => new RelatedRow(
+                p.Id, p.DocumentId, p.PageNumber, p.Text, p.Embedding!.CosineDistance(seedVector)));
+
+    /// <summary>One related passage and its cosine distance from the seed.</summary>
+    public sealed record RelatedRow(long Id, Guid DocumentId, int PageNumber, string Text, double Distance);
 }
