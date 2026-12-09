@@ -40,7 +40,7 @@ Matt specified **what** the team and review process are. Claude chose **how** to
 | Kubernetes | About 2 evenings left; hosted Kubernetes isn't free; one container plus a database doesn't need an orchestrator | **Matt: skeleton only, Docker is the real path** |
 | xUnit and NUnit together | Two frameworks invite "why?"; Playwright for .NET also supports xUnit | **Matt: keep both.** xUnit for unit and integration tests, NUnit for the Playwright front-end tests |
 | FluentAssertions | Version 8 needs a paid licence for commercial use; pin v7 or use the AwesomeAssertions fork | **Matt: use FluentAssertions, and more widely**: in every test project, including the NUnit Playwright tests, instead of `Assert.*`. Pinned to 7.x (Apache 2.0) to avoid the v8 licence |
-| Postman | Overlaps the xUnit integration tests | Kept, repositioned as a smoke test against the deployed app, and disclosed as a non-Claude tool |
+| Postman | Overlaps the xUnit integration tests | Kept, repositioned as a smoke test against the deployed app, and disclosed as a non-Claude tool. **Dropped on 9 Dec** by Matt to keep scope down |
 | Postgres | Supported rather than challenged: pgvector gives retrieval over the uploaded PDFs without a separate vector database | Kept |
 
 **Publishing:** Claude checked Matt's "nothing sensitive" before publishing and found the third-party phone number twice (step 4 and step 5).

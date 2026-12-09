@@ -11,7 +11,7 @@ Requires Docker.
 docker compose up --build   # app at http://localhost:8080
 ```
 
-No configuration is needed. The default `LLM_PROVIDER=Fake` serves canned questions, so it runs at zero cost with no API key. The database isn't exposed outside Docker and uses a local-only default password. To override settings, `cp .env.example .env` and edit (`.env` is gitignored).
+No configuration is needed. The defaults `LLM_PROVIDER=Fake` and `EMBEDDING_PROVIDER=Fake` serve canned questions and local vectors, so it runs at zero cost with no API keys. For real generation set `LLM_PROVIDER=Anthropic` + `LLM_API_KEY`, and `EMBEDDING_PROVIDER=Voyage` + `VOYAGE_API_KEY`. The database isn't exposed outside Docker and uses a local-only default password. To override settings, `cp .env.example .env` and edit (`.env` is gitignored).
 
 _The live URL will be added here once deployed._
 
@@ -20,13 +20,13 @@ _The live URL will be added here once deployed._
 | Area | Technology | Why |
 |---|---|---|
 | Backend | C# / ASP.NET Core (current LTS .NET) | Typed, fast and well supported. Keeps the LLM provider and API keys server-side |
-| UI | Blazor | One language (C#) across the stack; components share models with the API |
+| UI | Blazor Interactive Server, Fluent UI Blazor | One language (C#) across the stack; components share models with the API |
 | Styling | Tailwind CSS | Utility classes keep styling next to the markup; built by the Tailwind CLI |
-| Database | PostgreSQL | Free and open source; strong JSON support for exam structures and generated questions |
+| Database | PostgreSQL + pgvector | Free and open source; strong JSON support for exam structures and generated questions |
+| AI | Claude (question generation and validation), Voyage AI (embeddings) | Semantic search across all uploaded documents; each provider sits behind its own interface so either can be swapped. `Fake` providers run everything with no keys |
 | Data access | Entity Framework Core (Npgsql) | Code-first migrations give a versioned, reviewable schema |
 | Unit and integration tests | xUnit, FluentAssertions 7.x, Moq | The LLM is always mocked, so tests are deterministic and free; integration tests run against a real Postgres in a container |
 | End-to-end tests | Playwright for .NET (NUnit), FluentAssertions | Drives the real UI through the main journeys: upload, choose an exam, sit a mock, see results |
-| API tests | Postman collection, run by Newman | Contract and smoke checks against a running API, including the deployed one |
 | Containers | Docker and Docker Compose | **How ProMoq runs.** The same image runs locally, in CI and when deployed; Compose adds Postgres (with pgvector) for one-command setup |
 | Orchestration | Kubernetes (skeleton only) | Manifests in `deploy/k8s/` show the path to Kubernetes and are validated in CI, but aren't deployed. One container and a database don't need an orchestrator, and hosted Kubernetes isn't free. See `deploy/k8s/README.md` |
 | CI/CD | GitHub Actions | Now: secret scan on every pull request, and Compose and Kubernetes config validated on change. Planned once the app exists: build, tests and image build |
@@ -34,7 +34,7 @@ _The live URL will be added here once deployed._
 ### How it was built
 Built with Claude Code as the primary tool, using Claude models only. The project's agent team, review skills and hooks are in `.claude/`, and the working rules are in `CLAUDE.md`.
 
-Other tools used alongside Claude Code: Postman/Newman (API tests).
+Other tools: Voyage AI provides the embeddings at runtime (not used to build the app).
 
 **Guardrails on the agent:** Claude Code works on feature branches and opens PRs into `dev`; only Matt merges into `main`. GitHub branch protection (PR required, CI secret scan required, no force pushes) is the hard layer. Hooks that block the agent from committing, pushing or merging to `main` and from skipping the secret scan are a **soft gate**: they catch mistakes, not a determined bypass, because they match command text and the agent uses the owner's GitHub login. The trade-off is explained in `CLAUDE.md` under "Guards are a soft gate".
 

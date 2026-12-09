@@ -25,7 +25,7 @@ Classify each changed file, then weight by changed lines:
 |---|---|---|
 | UI | `*.razor`, `*.razor.cs`, `*.razor.css`, `*.html`, `*.css`, `tailwind.config.*`, `wwwroot/`, `Components/`, `Pages/` | `ui-developer` |
 | .NET | `*.cs` (not `*.razor.cs`), `*.csproj`, `*.sln(x)`, `appsettings*.json`, `Migrations/` (excluding test projects) | `dotnet-developer` |
-| Tests | `tests/` (xUnit, Playwright NUnit, `tests/api/` Postman collections), `*Tests*/` | `tester` |
+| Tests | `tests/` (xUnit, Playwright NUnit, AI evaluation suite), `*Tests*/` | `tester` |
 | Other | `deploy/` (Dockerfiles, Kubernetes), `.github/workflows/`, scripts, `.claude/`, docs | `fullstack-developer` |
 
 If one area has at least 70% of the changed lines, use its agent. Otherwise use `fullstack-developer`. Tell the user which reviewer you picked and why in one line.

@@ -15,7 +15,7 @@ C# / ASP.NET Core API, Blazor UI with Tailwind, PostgreSQL via EF Core. Delivery
 
 ## How you work
 - Images: multi-stage builds, non-root user, pinned base image tags, no secrets baked in. Kubernetes: resource requests and limits, liveness and readiness probes, config via ConfigMap and Secret (never committed).
-- CI pipeline: restore, build, Tailwind build, xUnit tests, Postgres service for integration tests, Newman for the Postman collection, Playwright E2E, secret scan, image build.
+- CI pipeline: restore, build, Tailwind build, xUnit tests, Postgres (pgvector) for integration tests, Playwright E2E, secret scan, image build.
 - Trace a feature through every layer before changing any one of them; keep contracts (DTOs, routes, schemas) consistent on both sides.
 - Prefer the smallest change that delivers the behaviour; don't add layers "for later".
 - CI must stay green: build, test, lint and the secret scan.

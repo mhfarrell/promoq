@@ -6,5 +6,6 @@ metadata:
 data:
   ASPNETCORE_ENVIRONMENT: Production
   Llm__Provider: Fake
+  Embedding__Provider: Fake
   POSTGRES_DB: promoq
   POSTGRES_USER: promoq

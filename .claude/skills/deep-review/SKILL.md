@@ -20,7 +20,7 @@ From `$ARGUMENTS`:
 
 Run the same range with `--numstat` and classify files:
 - **UI**: `*.razor`, `*.razor.cs`, `*.razor.css`, `*.html`, `*.css`, `tailwind.config.*`, `wwwroot/`, `Components/`, `Pages/`
-- **Tests**: `tests/` (xUnit, Playwright NUnit, `tests/api/` Postman collections), `*Tests*/`
+- **Tests**: `tests/` (xUnit, Playwright NUnit, AI evaluation suite), `*Tests*/`
 - **.NET**: `*.cs` (not `*.razor.cs`), `*.csproj`, `*.sln(x)`, `appsettings*.json`, `Migrations/` (excluding test projects)
 - **Rest**: everything else (`deploy/` Docker and Kubernetes, `.github/workflows/`, scripts, `.claude/`, docs)
 
