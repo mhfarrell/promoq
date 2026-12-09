@@ -68,3 +68,37 @@ The memory note on the worktree base was removed, because `CLAUDE.md` now record
 - **Low:** the CI line was inaccurate (`deploy-config` is path-filtered) and would go stale. Fix: reworded, with a note in BACKLOG E6 to update it when the .NET job lands.
 
 One bounded re-check of the fix commit follows.
+
+## 9 Dec 2026: E3 Question generation
+
+**Sessions covered:**
+- `2adcd778` (the E3 block: contracts, 4 build agents, deep review, fixes, a capped re-check, the merge of PR #13). It is the current session's digest, included because the block had finished.
+- `efb5fc59` (a resumed copy). The only new part is the PR #12 review and re-check, already recorded above: +18 main calls, +5.4M cache read, and 2 subagents (0.5M input). Nothing new to act on.
+
+| Session | Main: API calls | Main: cache read | Main: output | Subagents | Subagent input incl. cache | Subagent output |
+|---|---|---|---|---|---|---|
+| `2adcd778` (E3) | 119 | 25.4M | 86.5k | 23 | 52.4M | 539.8k |
+
+Where the subagent input went:
+- **Build:** the Claude client 17.0M (137 calls), the pipeline 6.9M (88), retrieval 1.5M, the UI 2.5M.
+- **Deep review and re-check:** 16.7M, of which the re-check of about 570 fix lines was 7.1M.
+- **Fixes:** 7.7M.
+
+| # | Finding (evidence) | Fix | File | Expected effect |
+|---|---|---|---|---|
+| 1 | One agent built the Claude SDK client *and* its DI wiring, config, README, k8s and BACKLOG edits: 137 calls and 17.0M input, a third of all subagent input. It included SDK package discovery errors (`2adcd778`) | An SDK integration is its own feature: the client and its mocked-handler tests go to one agent; wiring, config and docs go to another | `CLAUDE.md` (Agent team) | Build agents near the ~50-call guide; about half the input on the next provider integration |
+| 2 | A shared limit (question length caps) went to the Claude-client agent by message after launch. The message arrived after the agent finished, so the agent re-ran (+16 calls), and the constants ended up duplicated across two files until the orchestrator merged them (`2adcd778`) | Shared constants and message text go in the contracts commit before launch, never in a later message | `CLAUDE.md` (Agent team) | No re-runs and no duplicated constants |
+| 3 | The secret scan blocked commits 3 times on test method names (2 agents), and once on a generated EF migration ID (main), despite the naming line (`2adcd778`) | State the deterministic rule from the scan's regex: tokens under 32 characters can't trigger it, so keep test names below 32 and migration names to 16 characters or fewer | `CLAUDE.md` (Shell and naming) | Commits pass the scan first time |
+| 4 | `dotnet ef migrations add` failed without a connection string, then `migrations remove` tried to reach a database and left a second migration stacked on the first. Recovery took 3 commands (`2adcd778`, main errors) | Document the design-time connection string, and that undoing an unapplied migration means deleting its files and restoring the snapshot | `CLAUDE.md` (Tech stack: Data) | No failed migration commands |
+
+**Proposed to Matt, not applied (review rules).** The re-check of about 570 fix lines ran as a full `deep-review`: 4 reviewers, then the contrarian (3.1M, 41 calls), then the team lead. It cost 7.1M tokens and found 2 mediums, both downgraded to low, plus 4 lows. This is the second epic in a row with that pattern (see E2, above). For a fix set under about 600 lines, use one `specialist-review` per area that the fixes touch, and skip the contrarian and team-lead passes unless a reviewer reports a critical, high or behaviour-changing medium. Expected saving: about 4–5M tokens per re-check.
+
+**For Matt (a guard; not edited):** the secret scan's high-entropy rule still fires on test names and EF migration IDs. Finding 3 works round it. Skipping identifier-shaped tokens in `.cs` files (method declarations and `[Migration("…")]`), with test cases, would remove it at the source.
+
+**Review (PR #14):** one specialist review (fullstack), verdict approve with fixes. Two findings:
+- **Medium, Changes behaviour no:** the undo recipe was wrong when the snapshot was already committed, or when the migration being undone was the first one. The suggested `migrations remove --offline` was **not reproduced**: the installed EF tools (10.0.3) have no such flag. Fix: restore the snapshot from the commit before that migration (`git restore --source=<commit>`).
+- **Low:** the 32-character rule counts the whole token. Fix: the rule now mentions joining characters.
+
+One bounded re-check of the fix commit follows.
+
+**Re-check (PR #14):** approve, with one low. The restore recipe fails with a pathspec error when the migration being undone is the first one and was never committed, because the snapshot is untracked. Fix: delete the snapshot too when it isn't in that commit. No further round, under the review-cycle cap.

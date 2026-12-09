@@ -46,7 +46,7 @@ Matt's decision (8 Dec 2026): for a small project, client-side guards plus GitHu
 | Backend | C# on current LTS .NET, ASP.NET Core | nullable on, async with `CancellationToken`, ProblemDetails errors, secrets via user-secrets / env vars |
 | UI | Blazor Interactive Server + Fluent UI Blazor | components in `Components/`, code-behind `*.razor.cs` when logic grows, no secrets or prompts in client code |
 | Styling | Tailwind CSS | Fluent UI owns components and theming, Tailwind only layout and spacing; utility classes in markup; built by the Tailwind CLI as part of the build, output not hand-edited |
-| Data | PostgreSQL + pgvector + Entity Framework Core (Npgsql) | code-first migrations, one migration per schema change, never edit an applied migration |
+| Data | PostgreSQL + pgvector + Entity Framework Core (Npgsql) | code-first migrations, one migration per schema change, never edit an applied migration; `dotnet ef migrations add` needs `ConnectionStrings__Default` set to any value (no database needed), but `migrations remove` connects (the installed EF tools have no `--offline`), so to undo an unapplied migration delete its two files and restore `AppDbContextModelSnapshot.cs` from the commit before that migration (`git restore --source=<commit> <path>`; if the snapshot isn't in that commit, delete it too) |
 | Unit / integration tests | xUnit + FluentAssertions + Moq | FluentAssertions for every assertion (no `Assert.*`), pinned to 7.x because v8 needs a paid licence for commercial use; both AI providers (Claude, Voyage) always Fake or mocked here, real only in the AI evaluation suite; integration tests use `WebApplicationFactory` and a real Postgres (Testcontainers) |
 | AI providers | Claude (generation, validation) and Voyage AI (embeddings) | behind `IQuestionGenerator` and `IEmbeddingProvider`; `Fake` implementations for tests and keyless runs; no AI calls after a mock is generated |
 | AI evaluation | Real-provider suite, run on demand (not in CI) | retrieval, accuracy, citation validity, ambiguity, prompt injection; results to `docs/evidence/` |
@@ -68,7 +68,7 @@ Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Loca
 
 ## Shell and naming (every agent)
 - Windows with Git Bash. In a worktree-isolated run, send one simple command per call from the worktree root: no `cd … &&` chains, heredocs piped into interpreters, or scripts with computed paths, which the isolation check refuses. Create and change files with Write/Edit. Prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`, because Git Bash rewrites the colon path. Pass file paths to native programs (`dotnet run -- <path>`, test probes) as `C:/…`, never `/c/…`, which they read as `C:\c\…`.
-- The secret scan blocks any token of 32+ characters with upper case, lower case and a digit whose character variety (Shannon entropy) is high. `S1_1_2_AC3_…` test names qualify, so keep them short and plain. If one is blocked, drop words or reuse letters already in the name (each new distinct character raises the score) rather than bypass the scan. Never put password- or key-like literals in tests.
+- The secret scan blocks any token of 32+ characters with upper case, lower case and a digit whose character variety (Shannon entropy) is high. A name **under 32 characters can't trigger it** (counting any `_`, `-`, `/`, `+` or `=` text it is joined to): keep test method names below that (`S3_2_3_AC1_` plus two or three short words). Generated EF migration IDs (`YYYYMMDDHHMMSS_Name`) count too, so keep migration names to 16 characters or fewer. If one is still blocked, drop words rather than bypass the scan. Never put password- or key-like literals in tests.
 
 ## Agent team (`.claude/agents/`)
 | Agent | Use for | Model |
@@ -81,7 +81,7 @@ Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Loca
 | `researcher` | docs, library and licence lookups (read-only) | sonnet |
 | `senior-contrarian` | challenging plans and review findings (read-only) | opus xhigh |
 
-Delegate by area; keep briefs short and ask for short reports. Never route work to non-Claude models. Split build work so one agent handles one feature (roughly 50 tool calls or fewer): every call re-reads the whole context, so one long agent costs far more than two short ones (E2's single backend agent used 161 calls and 28M input tokens, about half the session).
+Delegate by area; keep briefs short and ask for short reports. Never route work to non-Claude models. Split build work so one agent handles one feature (roughly 50 tool calls or fewer): every call re-reads the whole context, so one long agent costs far more than two short ones (E2's single backend agent used 161 calls and 28M input tokens, about half the session). An external SDK integration is its own feature: give the client (request, parsing, tests against a mocked handler) to one agent, and DI wiring, config and docs to another (E3's Claude client did both: 137 calls, 17M tokens). Shared constants that two agents must agree on (limits, IDs, message text) go in the contracts commit before launch, never in a message afterwards: a late message re-ran a finished agent and left the constants duplicated.
 
 ## Reviews (`.claude/skills/`)
 **Independent review rule:** work is never validated in the context window that produced it.
