@@ -24,7 +24,7 @@ public static partial class AiServiceCollectionExtensions
             var options = sp.GetRequiredService<IOptions<LlmOptions>>().Value;
             return AiProviderNames.Is(options.Provider, AiProviderNames.Fake)
                 ? new FakeQuestionGenerator()
-                : throw NotAvailable("LLM_PROVIDER", options.Provider);
+                : throw NotAvailable("LLM_PROVIDER");
         });
 
         services.AddSingleton<IEmbeddingProvider>(sp =>
@@ -32,7 +32,7 @@ public static partial class AiServiceCollectionExtensions
             var options = sp.GetRequiredService<IOptions<EmbeddingOptions>>();
             return AiProviderNames.Is(options.Value.Provider, AiProviderNames.Fake)
                 ? new FakeEmbeddingProvider(options)
-                : throw NotAvailable("EMBEDDING_PROVIDER", options.Value.Provider);
+                : throw NotAvailable("EMBEDDING_PROVIDER");
         });
 
         return services;
@@ -76,7 +76,8 @@ public static partial class AiServiceCollectionExtensions
     [LoggerMessage(EventId = 1001, Level = LogLevel.Critical, Message = "{Errors}")]
     private static partial void LogInvalidConfiguration(ILogger logger, string errors);
 
-    private static AiConfigurationException NotAvailable(string variable, string? provider) =>
-        new($"{variable} '{provider}' has no implementation yet; only {AiProviderNames.Fake} is available. " +
+    // The configured value is never echoed: it may hold a key pasted into the wrong variable.
+    private static AiConfigurationException NotAvailable(string variable) =>
+        new($"{variable} names a provider that has no implementation yet; only {AiProviderNames.Fake} is available. " +
             "Startup validation should have stopped the app before this point.");
 }

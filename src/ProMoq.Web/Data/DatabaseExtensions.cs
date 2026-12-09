@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace ProMoq.Web.Data;
 
@@ -23,13 +22,7 @@ public static class DatabaseExtensions
     {
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // The Npgsql migrator reloads types after migrating, so a vector type created just now is mapped.
         await db.Database.MigrateAsync(cancellationToken);
-
-        // The vector type may have been created just now: reload types so Npgsql maps it on this pool.
-        if (db.Database.GetDbConnection() is NpgsqlConnection connection)
-        {
-            await connection.OpenAsync(cancellationToken);
-            await connection.ReloadTypesAsync(cancellationToken);
-        }
     }
 }
