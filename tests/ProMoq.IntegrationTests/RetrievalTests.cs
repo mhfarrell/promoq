@@ -77,6 +77,23 @@ public class RetrievalTests(PostgresAppFactory factory)
 
     [Fact]
     [Trait("Story", "S3.1.1 AC3")]
+    public async Task S3_1_1_AC3_ranked_in_sql_with_params()
+    {
+        var seedVector = new Vector(Vec(0.7071234f, 0.3141592f));
+        var dbFactory = factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        await using var db = await dbFactory.CreateDbContextAsync();
+
+        var sql = PassageRetriever.RelatedQuery(db.RetrievablePassages("any-model"), 42, seedVector, 3).ToQueryString();
+
+        // ToQueryString lists parameter values in leading "--" comment lines; only the statement itself is checked.
+        var statement = string.Join('\n', sql.Split('\n').Where(line => !line.TrimStart().StartsWith("--", StringComparison.Ordinal)));
+        statement.Should().MatchRegex(@"<=> @\w+", "ranking uses the pgvector cosine operator on a parameter")
+            .And.MatchRegex(@"LIMIT @\w+", "the limit is a parameter")
+            .And.NotContain("0.7071234").And.NotContain("0.3141592").And.NotContain("42");
+    }
+
+    [Fact]
+    [Trait("Story", "S3.1.1 AC3")]
     public async Task S3_1_1_AC3_unknown_seed_empty()
     {
         var results = await new Space(factory).Retriever().FindRelatedAsync(long.MaxValue, CancellationToken.None);

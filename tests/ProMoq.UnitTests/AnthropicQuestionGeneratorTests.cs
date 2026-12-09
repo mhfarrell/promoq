@@ -30,7 +30,7 @@ public class AnthropicQuestionGeneratorTests
     ];
 
     private static readonly GeneratedQuestion Checked =
-        new(Stem, ["Femur", "Tibia", "Humerus", "Fibula"], 0, "Passage 101 says so.", [101]);
+        new(Stem, ["Femur", "Tibia", "Humerus", "Fibula"], 2, "Passage 101 says so.", [101]);
 
     [Theory]
     [InlineData("A", 0)]
@@ -182,7 +182,8 @@ public class AnthropicQuestionGeneratorTests
             ["from"] = new JsonObject { ["model"] = "claude-opus-5-5" },
             ["to"] = new JsonObject { ["model"] = "claude-opus-4-8" },
         };
-        _handler.Reply(Message(QuestionJson(), model: "claude-opus-4-8", before: fallback));
+        var declined = new JsonObject { ["type"] = "text", ["text"] = "I can't help with that. {\"stem\": \"Partial" };
+        _handler.Reply(Message(QuestionJson(), model: "claude-opus-4-8", before: [declined, fallback]));
 
         var question = await Create().GenerateAsync(Passages, CancellationToken.None);
 
@@ -248,7 +249,7 @@ public class AnthropicQuestionGeneratorTests
         body["system"]!.GetValue<string>().Should().Be(ClaudePrompts.CheckSystemPrompt);
         var user = body["messages"]![0]!["content"]!.GetValue<string>();
         user.Should().Contain("<passage id=\"101\">").And.NotContain("<passage id=\"202\">")
-            .And.Contain("Femur").And.NotContain("Passage 101 says so.");
+            .And.Contain("Femur").And.Contain("<marked_answer letter=\"C\"/>").And.NotContain("Passage 101 says so.");
         body["output_config"]!["format"]!["schema"]!["required"]!.AsArray().Select(n => n!.GetValue<string>())
             .Should().BeEquivalentTo("answer", "problem");
     }
@@ -381,12 +382,12 @@ public class AnthropicQuestionGeneratorTests
     /// <summary>A Messages API reply: a thinking block (empty, as by default on this model), then the text.</summary>
     private static string Message(
         string? text, string stopReason = "end_turn", JsonObject? stopDetails = null,
-        string model = "claude-opus-5-5", JsonObject? before = null)
+        string model = "claude-opus-5-5", JsonObject[]? before = null)
     {
         var content = new JsonArray();
-        if (before is not null)
+        foreach (var block in before ?? [])
         {
-            content.Add(before);
+            content.Add(block);
         }
 
         content.Add(new JsonObject { ["type"] = "thinking", ["thinking"] = "", ["signature"] = "sig" });
