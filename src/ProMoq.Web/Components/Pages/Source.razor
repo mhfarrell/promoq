@@ -1,0 +1,53 @@
+@page "/sources/{PassageId}"
+@using ProMoq.Web.Documents
+
+@* One string route (parsed in code-behind) so a non-numeric ID gets the same friendly not-found as an unknown one.
+   Passage text and names are untrusted (PDF content): rendered as text only, never MarkupString. *@
+
+<PageTitle>Source · ProMoq</PageTitle>
+
+@switch (_state)
+{
+    case LoadState.Loading:
+        <h1 class="mb-4">Source</h1>
+        <p role="status">Loading the source…</p>
+        break;
+
+    case LoadState.NotFound:
+        <h1 class="mb-4">Source</h1>
+        <div data-testid="not-found">
+            <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">Source removed or not found.</FluentMessageBar>
+        </div>
+        <p class="mt-3"><a href="library">Go to your library</a></p>
+        break;
+
+    case LoadState.Error:
+        <h1 class="mb-4">Source</h1>
+        <div role="alert" data-testid="load-error">
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">Couldn't load this source. Try again in a moment.</FluentMessageBar>
+            <FluentButton Class="mt-2" Appearance="ButtonAppearance.Outline" OnClick="RetryAsync">Try again</FluentButton>
+        </div>
+        break;
+
+    case LoadState.Loaded when _view is not null:
+        <h1 class="mb-1 break-words" data-testid="doc-name">@_view.DocumentName</h1>
+        <p class="mb-4" data-testid="page-number">Page @_view.PageNumber</p>
+
+        <div class="space-y-4" data-testid="passages">
+            @foreach (var passage in _passages)
+            {
+                @if (passage.IsTarget)
+                {
+                    <section aria-labelledby="cited-label" class="border-l-4 border-solid pl-3" data-testid="target">
+                        <h2 id="cited-label" class="mb-1 text-base">Cited passage</h2>
+                        <p class="m-0 whitespace-pre-line break-words"><mark>@passage.Text</mark></p>
+                    </section>
+                }
+                else
+                {
+                    <p class="m-0 whitespace-pre-line break-words" data-testid="neighbour">@passage.Text</p>
+                }
+            }
+        </div>
+        break;
+}

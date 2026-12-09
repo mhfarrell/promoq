@@ -1,0 +1,255 @@
+using Bunit;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.FluentUI.AspNetCore.Components;
+using Moq;
+using ProMoq.Web.Components.Pages;
+using ProMoq.Web.Data;
+using ProMoq.Web.Documents;
+
+namespace ProMoq.UnitTests;
+
+/// <summary>S2.1.1 and the user-facing parts of S2.1.2: the Library page, with IDocumentLibrary mocked.</summary>
+public sealed class LibraryPageTests : BunitContext
+{
+    private const string Hostile = "'; DROP TABLE documents;--<script>alert(1)</script>.pdf";
+    private const string Sentinel = "SENTINEL-do-not-leak-7f3a";
+
+    private readonly Mock<IDocumentLibrary> _library = new();
+    private readonly Queue<IReadOnlyList<DocumentSummary>> _lists = new();
+
+    public LibraryPageTests()
+    {
+        Services.AddFluentUIComponents();
+        Services.AddLogging();
+        Services.AddSingleton(_library.Object);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // Each ListAsync call takes the next queued list; the last one repeats.
+        _library.Setup(l => l.ListAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => _lists.Count > 1 ? _lists.Dequeue() : _lists.Count == 1 ? _lists.Peek() : []);
+    }
+
+    [Fact]
+    public async Task S211_AC1_ThreeFilesListed()
+    {
+        _lists.Enqueue([]);
+        _library.Setup(l => l.UploadAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UploadResult.Ok(Guid.NewGuid()));
+        var cut = Render<Library>();
+        cut.Find("[data-testid=empty]").TextContent.Should().Contain("No documents yet");
+
+        _lists.Clear();
+        _lists.Enqueue([Doc("a.pdf", 12, DocumentStatus.Ready), Doc("b.pdf", 3, DocumentStatus.Ready),
+            Doc("c.pdf", null, DocumentStatus.Failed, "PDF has no text")]);
+        await Choose(cut, File("a.pdf"), File("b.pdf"), File("c.pdf"));
+
+        _library.Verify(l => l.UploadAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
+        var rows = cut.FindAll("[data-testid=document]");
+        rows.Select(r => r.QuerySelector("[data-testid=doc-name]")!.TextContent).Should().Equal("a.pdf", "b.pdf", "c.pdf");
+        rows[0].TextContent.Should().Contain("12 pages").And.Contain("Status: Ready");
+        rows[2].TextContent.Should().Contain("Pages: not known yet").And.Contain("Status: Failed (PDF has no text)");
+        cut.FindAll("[data-testid=upload-outcome]").Select(o => o.TextContent).Should().AllBe("Uploaded");
+    }
+
+    [Fact]
+    public void S211_AC2_ProcessingThenDone()
+    {
+        var a = Doc("a.pdf", 10, DocumentStatus.Processing, pagesDone: 4);
+        var b = Doc("b.pdf", null, DocumentStatus.Pending);
+        _lists.Enqueue([a, b]);
+
+        var cut = Render<Library>(p => p.Add(l => l.RefreshInterval, TimeSpan.FromMilliseconds(20)));
+
+        // Refreshes keep returning the processing list until the finished one is queued.
+        var status = cut.FindAll("[data-testid=doc-status]").Select(s => s.TextContent).ToList();
+        status.Should().Equal("Status: Processing, 4 of 10 pages", "Status: Processing");
+        cut.FindAll("progress").Should().ContainSingle();
+        cut.InvokeAsync(() => _lists.Enqueue([a with { Status = DocumentStatus.Ready, PagesProcessed = 10 },
+            b with { Status = DocumentStatus.Failed, FailureReason = "PDF is encrypted" }]));
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=doc-status]").Select(s => s.TextContent)
+            .Should().Equal("Status: Ready", "Status: Failed (PDF is encrypted)"), TimeSpan.FromSeconds(5));
+        var announcer = cut.Find("[data-testid=announcer]");
+        announcer.GetAttribute("aria-live").Should().Be("polite");
+        announcer.TextContent.Should().Contain("a.pdf: Ready.").And.Contain("b.pdf: Failed (PDF is encrypted).");
+    }
+
+    [Fact]
+    public async Task S211_AC2_NoPollingWhenIdle()
+    {
+        _lists.Enqueue([Doc("a.pdf", 2, DocumentStatus.Ready)]);
+
+        Render<Library>(p => p.Add(l => l.RefreshInterval, TimeSpan.FromMilliseconds(10)));
+        await Task.Delay(150);
+
+        _library.Verify(l => l.ListAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task S211_AC2_PollingStopsWhenDone()
+    {
+        _lists.Enqueue([Doc("a.pdf", 2, DocumentStatus.Processing)]);
+        _lists.Enqueue([Doc("a.pdf", 2, DocumentStatus.Ready)]);
+
+        var cut = Render<Library>(p => p.Add(l => l.RefreshInterval, TimeSpan.FromMilliseconds(10)));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=doc-status]").TextContent.Should().Be("Status: Ready"));
+        await Task.Delay(150);
+
+        _library.Verify(l => l.ListAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task DisposeStopsPolling()
+    {
+        _lists.Enqueue([Doc("a.pdf", 2, DocumentStatus.Processing)]);
+        var cut = Render<Library>(p => p.Add(l => l.RefreshInterval, TimeSpan.FromMilliseconds(10)));
+        cut.WaitForAssertion(() => _library.Invocations.Count(i => i.Method.Name == "ListAsync").Should().BeGreaterThan(1));
+
+        await DisposeComponentsAsync();
+        await Task.Delay(50);
+        var calls = _library.Invocations.Count(i => i.Method.Name == "ListAsync");
+        await Task.Delay(150);
+
+        _library.Invocations.Count(i => i.Method.Name == "ListAsync").Should().Be(calls);
+    }
+
+    [Fact]
+    public async Task S211_AC3_OneFailsOthersSucceed()
+    {
+        _library.Setup(l => l.UploadAsync("ok.pdf", It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UploadResult.Ok(Guid.NewGuid()));
+        _library.Setup(l => l.UploadAsync("boom.pdf", It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel));
+        _library.Setup(l => l.UploadAsync("fake.pdf", It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UploadResult.Rejected("PDF files only"));
+        _library.Setup(l => l.UploadAsync("ok2.pdf", It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UploadResult.Ok(Guid.NewGuid()));
+        var cut = Render<Library>();
+
+        await Choose(cut, File("ok.pdf"), File("boom.pdf"), File("fake.pdf"), File("ok2.pdf"));
+
+        cut.FindAll("[data-testid=upload-outcome]").Select(o => o.TextContent).Should()
+            .Equal("Uploaded", "Couldn't upload this file. Try again.", "PDF files only", "Uploaded");
+        cut.Markup.Should().NotContain(Sentinel).And.NotContain(nameof(InvalidOperationException));
+        cut.Find("[data-testid=announcer]").TextContent.Should().Contain("2 of 4 files accepted")
+            .And.Contain("boom.pdf: Couldn't upload this file. Try again.").And.Contain("fake.pdf: PDF files only.");
+    }
+
+    [Fact]
+    public async Task S212_OversizeNotStreamed()
+    {
+        var big = File("big.pdf", size: UploadLimits.MaxBytes + 1);
+        var small = File("small.pdf");
+        _library.Setup(l => l.UploadAsync("small.pdf", It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UploadResult.Ok(Guid.NewGuid()));
+        var cut = Render<Library>();
+
+        await Choose(cut, big, small);
+
+        big.Opened.Should().BeFalse();
+        _library.Verify(l => l.UploadAsync("big.pdf", It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
+        cut.FindAll("[data-testid=upload-outcome]").Select(o => o.TextContent).Should()
+            .Equal("Over the 300 MB limit", "Uploaded");
+        small.MaxAllowedSize.Should().Be(UploadLimits.MaxBytes + 1);
+    }
+
+    [Fact]
+    public async Task S211_TooManyFilesRejected()
+    {
+        var cut = Render<Library>();
+
+        var files = Enumerable.Range(1, UploadLimits.MaxFilesPerBatch + 1).Select(i => File($"f{i}.pdf")).ToArray();
+        await Choose(cut, files);
+
+        var error = cut.Find("[data-testid=batch-error]");
+        error.GetAttribute("role").Should().Be("alert");
+        error.TextContent.Should().Contain("Choose up to 10 files at a time");
+        files.Should().OnlyContain(f => !f.Opened);
+        _library.Verify(l => l.UploadAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task S212_HostileNameIsText()
+    {
+        _lists.Enqueue([Doc(Hostile, 1, DocumentStatus.Failed, "<img src=x onerror=alert(1)>")]);
+        _library.Setup(l => l.UploadAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UploadResult.Rejected("<b>nope</b>"));
+        var cut = Render<Library>();
+
+        await Choose(cut, File(Hostile));
+
+        cut.FindAll("script").Should().BeEmpty();
+        cut.FindAll("img").Should().BeEmpty();
+        cut.FindAll("b").Should().BeEmpty();
+        cut.Find("[data-testid=doc-name]").TextContent.Should().Be(Hostile);
+        cut.Find("[data-testid=upload-row] span").TextContent.Should().Be(Hostile);
+        cut.Markup.Should().Contain("&lt;script&gt;").And.Contain("&lt;img src=x");
+    }
+
+    [Fact]
+    public void LoadErrorThenRetry()
+    {
+        _library.SetupSequence(l => l.ListAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel))
+            .ReturnsAsync([Doc("a.pdf", 1, DocumentStatus.Ready)]);
+
+        var cut = Render<Library>();
+
+        var error = cut.Find("[data-testid=load-error]");
+        error.GetAttribute("role").Should().Be("alert");
+        error.TextContent.Should().Contain("Couldn't load your documents");
+        cut.Markup.Should().NotContain(Sentinel);
+
+        cut.FindAll("fluent-button").Single(b => b.TextContent.Trim() == "Try again").Click();
+
+        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
+        cut.Find("[data-testid=doc-name]").TextContent.Should().Be("a.pdf");
+    }
+
+    [Fact]
+    public void PickerAcceptsPdfMultiple()
+    {
+        var cut = Render<Library>();
+
+        var input = cut.Find("input[type=file]");
+        input.HasAttribute("multiple").Should().BeTrue();
+        input.GetAttribute("accept").Should().Be(".pdf,application/pdf");
+        cut.Find($"label[for={input.Id}]").TextContent.Should().Be("PDF files");
+    }
+
+    private static Task Choose(IRenderedComponent<Library> cut, params FakeFile[] files)
+    {
+        var picker = cut.FindComponent<InputFile>();
+        return cut.InvokeAsync(() => picker.Instance.OnChange.InvokeAsync(new InputFileChangeEventArgs(files)));
+    }
+
+    private static FakeFile File(string name, long size = 1024) => new(name, size);
+
+    private static DocumentSummary Doc(string name, int? pages, DocumentStatus status, string? reason = null, int pagesDone = 0) =>
+        new(Guid.NewGuid(), name, pages, pagesDone, status, reason, DateTimeOffset.UtcNow);
+
+    /// <summary>Reports any size without holding the bytes, and records whether it was streamed.</summary>
+    private sealed class FakeFile(string name, long size) : IBrowserFile
+    {
+        public bool Opened { get; private set; }
+
+        public long? MaxAllowedSize { get; private set; }
+
+        public string Name => name;
+
+        public DateTimeOffset LastModified => DateTimeOffset.UnixEpoch;
+
+        public long Size => size;
+
+        public string ContentType => "application/pdf";
+
+        public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default)
+        {
+            Opened = true;
+            MaxAllowedSize = maxAllowedSize;
+            return new MemoryStream("%PDF-1.7"u8.ToArray());
+        }
+    }
+}

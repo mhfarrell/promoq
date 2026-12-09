@@ -24,14 +24,15 @@ public partial class AppShellTests(PostgresAppFactory factory)
     }
 
     [Theory]
-    [InlineData("/library", "Library")]
-    [InlineData("/mocks/new", "New mock")]
-    [InlineData("/results", "Results")]
-    public async Task S1_1_2_AC1_Each_nav_destination_is_a_placeholder_page_and_its_link_is_current(string path, string heading)
+    [InlineData("/library", "Library", false)]
+    [InlineData("/mocks/new", "New mock", true)]
+    [InlineData("/results", "Results", true)]
+    public async Task S1_1_2_AC1_Each_nav_destination_renders_and_its_link_is_current(string path, string heading, bool placeholder)
     {
         var html = await GetHtmlAsync(path);
 
-        html.Should().Contain($"<h1 class=\"mb-4\">{heading}</h1>").And.Contain("Coming soon");
+        html.Should().Contain($"<h1 class=\"mb-4\">{heading}</h1>");
+        html.Contains("Coming soon", StringComparison.Ordinal).Should().Be(placeholder);
         Anchors(MainNav(html)).Should().ContainSingle(a => a.Tag.Contains("aria-current=\"page\""))
             .Which.Text.Should().Be(heading);
     }
