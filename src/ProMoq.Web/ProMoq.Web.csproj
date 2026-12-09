@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="5.1.0" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <PackageReference Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
+  </ItemGroup>
+
+  <!--
+    Tailwind CSS: Styles/app.css -> wwwroot/css/app.css (gitignored, never hand-edited).
+    Versions are pinned in package.json / package-lock.json. Needs Node; runs `npm ci` on first build.
+    Skipped inside containers (the Dockerfile builds the CSS in its own Node stage) and with -p:SkipTailwind=true.
+  -->
+  <PropertyGroup>
+    <TailwindInput>Styles/app.css</TailwindInput>
+    <TailwindOutput>wwwroot/css/app.css</TailwindOutput>
+    <_TailwindOutputGlobbed Condition="Exists('$(TailwindOutput)')">true</_TailwindOutputGlobbed>
+    <SkipTailwind Condition="'$(SkipTailwind)' == '' and '$(DOTNET_RUNNING_IN_CONTAINER)' == 'true'">true</SkipTailwind>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <TailwindSource Include="package-lock.json;Styles/**/*.css;Components/**/*.razor;Components/**/*.cs" />
+    <!-- Build-time only: keep the npm files out of the published app. -->
+    <Content Update="package.json;package-lock.json" CopyToPublishDirectory="Never" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+
+  <Target Name="TailwindBuild" BeforeTargets="BeforeBuild" Condition="'$(SkipTailwind)' != 'true'"
+          Inputs="@(TailwindSource)"
+          Outputs="$(TailwindOutput)">
+    <Exec Command="npm ci --no-audit --no-fund" Condition="!Exists('node_modules')" WorkingDirectory="$(MSBuildProjectDirectory)" />
+    <Exec Command="npx --no-install @tailwindcss/cli -i $(TailwindInput) -o $(TailwindOutput) --minify"
+          WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+
+  <!-- On a clean checkout the generated file didn't exist when wwwroot was globbed, so add it as a static web asset. -->
+  <Target Name="IncludeTailwindOutput" AfterTargets="TailwindBuild" BeforeTargets="BeforeBuild"
+          Condition="'$(_TailwindOutputGlobbed)' != 'true'">
+    <ItemGroup>
+      <Content Include="$(TailwindOutput)" Condition="Exists('$(TailwindOutput)')" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+</Project>

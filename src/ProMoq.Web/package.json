@@ -1,0 +1,12 @@
+{
+  "name": "promoq-web-styles",
+  "private": true,
+  "description": "Tailwind CSS build for ProMoq.Web (Styles/app.css -> wwwroot/css/app.css).",
+  "scripts": {
+    "build:css": "tailwindcss -i ./Styles/app.css -o ./wwwroot/css/app.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}
