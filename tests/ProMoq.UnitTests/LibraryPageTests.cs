@@ -1,5 +1,7 @@
+using AngleSharp.Dom;
 using Bunit;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -288,6 +290,163 @@ public sealed class LibraryPageTests : BunitContext
         input.GetAttribute("accept").Should().Be(".pdf,application/pdf");
         cut.Find($"label[for={input.Id}]").TextContent.Should().Be("PDF files");
     }
+
+    [Fact]
+    public void S231_AC1_ConfirmDeletes()
+    {
+        var a = Doc("a.pdf", 3, DocumentStatus.Ready);
+        var b = Doc("b.pdf", null, DocumentStatus.Failed, "PDF has no text");
+        _lists.Enqueue([a, b]);
+        _lists.Enqueue([b]);
+        _library.Setup(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>())).ReturnsAsync(DocumentDeleteResult.Deleted);
+        var cut = Render<Library>();
+
+        DeleteButton(cut, "a.pdf").Click();
+
+        // Nothing is deleted until the confirm.
+        cut.Find("[data-testid=delete-name]").TextContent.Should().Be("a.pdf");
+        cut.Find("[data-testid=delete-text]").TextContent.Trim().Should().Be(DocumentMessages.DeleteConfirm);
+        _library.Verify(l => l.DeleteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        cut.Find("[data-testid=confirm-delete]").Click();
+
+        _library.Verify(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>()), Times.Once);
+        cut.FindAll("[data-testid=doc-name]").Select(n => n.TextContent).Should().Equal("b.pdf");
+        var outcome = cut.Find("[data-testid=delete-outcome]");
+        outcome.GetAttribute("aria-live").Should().Be("polite");
+        outcome.TextContent.Trim().Should().Be("Deleted a.pdf.");
+        cut.FindAll("[data-testid=delete-name]").Should().BeEmpty();
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<ElementReference>();
+        cut.Find("h2#documents-heading").GetAttribute("tabindex").Should().Be("-1");
+    }
+
+    [Fact]
+    public void S231_AC1_CancelKeepsAll()
+    {
+        var a = Doc("a.pdf", 3, DocumentStatus.Ready);
+        _lists.Enqueue([a]);
+        var cut = Render<Library>();
+
+        DeleteButton(cut, "a.pdf").Click();
+        cut.Find("[data-testid=cancel-delete]").Click();
+
+        _library.Verify(l => l.DeleteAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        cut.FindAll("[data-testid=delete-name]").Should().BeEmpty();
+        cut.FindAll("[data-testid=doc-name]").Select(n => n.TextContent).Should().Equal("a.pdf");
+        cut.Find("[data-testid=delete-outcome]").TextContent.Should().BeEmpty();
+        JSInterop.VerifyNotInvoke("Blazor._internal.domWrapper.focus");
+    }
+
+    [Theory]
+    [InlineData(DocumentStatus.Pending)]
+    [InlineData(DocumentStatus.Processing)]
+    public void S231_AC2_ActiveConfirmText(DocumentStatus status)
+    {
+        var a = Doc("a.pdf", 10, status, pagesDone: 2);
+        _lists.Enqueue([a]);
+        _lists.Enqueue([]);
+        _library.Setup(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>())).ReturnsAsync(DocumentDeleteResult.Deleted);
+        var cut = Render<Library>(p => p.Add(l => l.RefreshInterval, TimeSpan.FromHours(1)));
+
+        DeleteButton(cut, "a.pdf").Click();
+
+        cut.Find("[data-testid=delete-text]").TextContent.Trim().Should().Be(DocumentMessages.DeleteConfirmProcessing);
+        cut.Find("[data-testid=confirm-delete]").Click();
+        _library.Verify(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>()), Times.Once);
+        cut.Find("[data-testid=empty]").TextContent.Should().Contain("No documents yet");
+    }
+
+    [Fact]
+    public void S231_AC4_AlreadyDeleted()
+    {
+        // Another tab deleted it after this page listed it.
+        var a = Doc("a.pdf", 3, DocumentStatus.Ready);
+        _lists.Enqueue([a]);
+        _lists.Enqueue([]);
+        _library.Setup(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>())).ReturnsAsync(DocumentDeleteResult.AlreadyDeleted);
+        var cut = Render<Library>();
+
+        DeleteButton(cut, "a.pdf").Click();
+        cut.Find("[data-testid=confirm-delete]").Click();
+
+        cut.Find("[data-testid=delete-outcome]").TextContent.Trim().Should().Be(DocumentMessages.AlreadyDeleted);
+        cut.FindAll("[data-testid=doc-name]").Should().BeEmpty();
+        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
+        JSInterop.VerifyFocusAsyncInvoke();
+    }
+
+    [Fact]
+    public void S231_RepeatOutcomeChanges()
+    {
+        var a = Doc("a.pdf", 3, DocumentStatus.Ready);
+        _lists.Enqueue([a]);
+        _library.Setup(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>())).ReturnsAsync(DocumentDeleteResult.Failed);
+        var cut = Render<Library>();
+
+        DeleteButton(cut, "a.pdf").Click();
+        cut.Find("[data-testid=confirm-delete]").Click();
+        var first = cut.Find("[data-testid=delete-outcome]").TextContent;
+        DeleteButton(cut, "a.pdf").Click();
+        cut.Find("[data-testid=confirm-delete]").Click();
+        var second = cut.Find("[data-testid=delete-outcome]").TextContent;
+
+        first.Trim().Should().Be(DocumentMessages.DeleteFailed);
+        second.Trim().Should().Be(first.Trim());
+        second.Should().NotBe(first, "a polite live region is silent unless its text changes");
+    }
+
+    [Fact]
+    public void S231_FailedKeepsRow()
+    {
+        var a = Doc("a.pdf", 3, DocumentStatus.Ready);
+        var b = Doc("b.pdf", 3, DocumentStatus.Ready);
+        _lists.Enqueue([a, b]);
+        _library.Setup(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>())).ReturnsAsync(DocumentDeleteResult.Failed);
+        _library.Setup(l => l.DeleteAsync(b.Id, It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException(Sentinel));
+        var cut = Render<Library>();
+
+        DeleteButton(cut, "a.pdf").Click();
+        cut.Find("[data-testid=confirm-delete]").Click();
+        cut.Find("[data-testid=delete-outcome]").TextContent.Trim().Should().Be(DocumentMessages.DeleteFailed);
+        DeleteButton(cut, "b.pdf").Click();
+        cut.Find("[data-testid=confirm-delete]").Click();
+
+        cut.Find("[data-testid=delete-outcome]").TextContent.Trim().Should().Be(DocumentMessages.DeleteFailed);
+        cut.FindAll("[data-testid=doc-name]").Select(n => n.TextContent).Should().Equal("a.pdf", "b.pdf");
+        cut.Markup.Should().NotContain(Sentinel);
+        JSInterop.VerifyNotInvoke("Blazor._internal.domWrapper.focus");
+    }
+
+    [Fact]
+    public void S231_HostileNameIsText()
+    {
+        _lists.Enqueue([Doc(Hostile, 1, DocumentStatus.Ready)]);
+        var cut = Render<Library>();
+
+        DeleteButton(cut, Hostile).Click();
+
+        cut.Find("[data-testid=delete-name]").TextContent.Should().Be(Hostile);
+        cut.FindAll("script").Should().BeEmpty();
+        cut.Markup.Should().Contain("&lt;script&gt;");
+    }
+
+    [Fact]
+    public void S231_DialogIsLabelled()
+    {
+        _lists.Enqueue([Doc("a.pdf", 1, DocumentStatus.Ready)]);
+        var cut = Render<Library>();
+
+        var dialog = cut.Find("[data-testid=delete-dialog]");
+        dialog.TagName.Should().BeEquivalentTo("fluent-dialog", dialog.OuterHtml);
+        dialog.GetAttribute("aria-label").Should().Be("Delete document");
+        cut.Find("[data-testid=cancel-delete]").HasAttribute("autofocus").Should().BeTrue("Enter mustn't delete by accident");
+        cut.Find("[data-testid=delete]").TextContent.Trim().Should().Be("Delete a.pdf", "each button names its document");
+    }
+
+    private static IElement DeleteButton(IRenderedComponent<Library> cut, string name) =>
+        cut.FindAll("[data-testid=document]")
+            .Single(row => row.QuerySelector("[data-testid=doc-name]")!.TextContent == name)
+            .QuerySelector("[data-testid=delete]")!;
 
     private static Task Choose(IRenderedComponent<Library> cut, params FakeFile[] files)
     {

@@ -28,7 +28,10 @@ public static partial class DocumentServiceCollectionExtensions
         services.AddSingleton<DocumentQueue>();
         services.AddScoped<DocumentProcessor>();
         services.AddScoped<IDocumentLibrary, DocumentLibrary>();
-        services.AddHostedService<DocumentProcessingService>();
+
+        // One instance, both the hosted worker and what DocumentLibrary calls to cancel a deleted document's run.
+        services.AddSingleton<DocumentProcessingService>();
+        services.AddHostedService(sp => sp.GetRequiredService<DocumentProcessingService>());
         return services;
     }
 

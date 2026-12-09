@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ProMoq.Web.Data;
+using ProMoq.Web.Documents;
 using ProMoq.Web.Exams;
 using MockEntity = ProMoq.Web.Data.Mock;
 
@@ -148,6 +149,45 @@ public class AttemptReviewTests(PostgresAppFactory factory)
     }
 
     [Fact]
+    [Trait("Story", "S2.3.1 AC3, S5.1.2 AC3, S2.2.3 AC3")]
+    public async Task S2_3_1_AC3_Deleted_source()
+    {
+        var kept = await SeedDocumentAsync("Kept.pdf", (1, "Kept passage."), (2, "Other kept passage."));
+        var doomed = await SeedDocumentAsync("Doomed.pdf", (5, "Doomed passage."), (6, "Second doomed passage."));
+        var seeded = await SeedAttemptAsync(Start, 1, Question(0, 0, doomed[0], kept[0]), Question(1, 2, doomed[1]));
+        var before = (await Review.GetAsync(seeded.AttemptId, CancellationToken.None)).Review!;
+        var documentId = await DocumentOfAsync(doomed[0]);
+
+        // Deleted for real, through the library (S2.3.1), not by removing passage rows.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IDocumentLibrary>().DeleteAsync(documentId, CancellationToken.None))
+                .Should().Be(DocumentDeleteResult.Deleted);
+        }
+
+        var after = (await Review.GetAsync(seeded.AttemptId, CancellationToken.None)).Review!;
+
+        after.Score.Should().Be(before.Score).And.Be(new AttemptScore(1, 2));
+        after.Questions.Select(q => (q.SelectedOptionIndex, q.CorrectOptionIndex, q.IsCorrect)).Should()
+            .Equal(before.Questions.Select(q => (q.SelectedOptionIndex, q.CorrectOptionIndex, q.IsCorrect)));
+        after.Questions[0].Sources.Should().Equal(
+            new ReviewSource(kept[0], false, "Kept.pdf", 1, "Kept passage."),
+            new ReviewSource(doomed[0], true, null, null, null));
+        after.Questions[1].Sources.Should().Equal(new ReviewSource(doomed[1], true, null, null, null));
+
+        // Both pages on the real host. An in-page not-found is a 200 too, so check the body.
+        using var client = factory.CreateClient();
+        var review = await (await client.GetAsync("/" + ReviewText.ResultHref(seeded.AttemptId))).Content.ReadAsStringAsync();
+        review.Should().Contain("data-testid=\"score\"").And.Contain("Score: 1 / 2 (50%)");
+        review.Should().Contain("data-testid=\"source-removed\"").And.Contain("Kept.pdf");
+        review.Should().NotContain("Doomed.pdf").And.NotContain("data-testid=\"load-error\"");
+
+        var source = await (await client.GetAsync("/" + ReviewText.SourceHref(doomed[0]))).Content.ReadAsStringAsync();
+        source.Should().Contain("data-testid=\"not-found\"").And.Contain("Source removed or not found");
+        source.Should().NotContain("Doomed passage.");
+    }
+
+    [Fact]
     [Trait("Story", "S5.1.2 AC1")]
     public async Task S5_1_2_AC1_Hostile_text_kept()
     {
@@ -192,6 +232,15 @@ public class AttemptReviewTests(PostgresAppFactory factory)
         db.Documents.Add(document);
         await db.SaveChangesAsync();
         return [.. document.Passages.Select(p => p.Id)];
+    }
+
+    private async Task<Guid> DocumentOfAsync(long passageId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Passages
+            .Where(p => p.Id == passageId)
+            .Select(p => p.DocumentId)
+            .SingleAsync();
     }
 
     /// <summary>

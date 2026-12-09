@@ -11,6 +11,7 @@ namespace ProMoq.Web.Documents;
 public sealed partial class DocumentLibrary(
     IDbContextFactory<AppDbContext> dbFactory,
     DocumentQueue queue,
+    DocumentProcessingService processing,
     IOptions<DocumentOptions> options,
     TimeProvider timeProvider,
     ILogger<DocumentLibrary> logger) : IDocumentLibrary
@@ -25,7 +26,7 @@ public sealed partial class DocumentLibrary(
         Directory.CreateDirectory(_options.UploadDirectory);
 
         // The temp file is named by the server, never by the upload, so the name can't reach the file system.
-        var tempPath = Path.Combine(_options.UploadDirectory, id.ToString("N") + DocumentOptions.TempFileExtension);
+        var tempPath = TempPath(id);
         var handedOff = false;
         try
         {
@@ -108,9 +109,57 @@ public sealed partial class DocumentLibrary(
             : null;
     }
 
+    public async Task<DocumentDeleteResult> DeleteAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        int deleted;
+        try
+        {
+            // One conditional statement, so two deletes (two tabs, a double click) can't both succeed. Passages go by
+            // the database's ON DELETE CASCADE. Not cancellable once started: the outcome is always known, so a
+            // deleted document's run is always cancelled.
+            await using var db = await dbFactory.CreateDbContextAsync(CancellationToken.None);
+            deleted = await db.Documents.Where(d => d.Id == documentId).ExecuteDeleteAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogDeleteFailed(logger, ex, documentId);
+            return DocumentDeleteResult.Failed;
+        }
+
+        if (deleted == 0)
+        {
+            LogAlreadyDeleted(logger, documentId);
+            return DocumentDeleteResult.AlreadyDeleted;
+        }
+
+        // A running document's processor stops and removes its own temp file. Otherwise the job is still queued (it's
+        // skipped when it comes up, as the row is gone) or long finished, so its file, if any, is removed here.
+        if (!await processing.CancelRunAsync(documentId))
+        {
+            UploadReceiver.TryDelete(TempPath(documentId));
+        }
+
+        LogDeleted(logger, documentId);
+        return DocumentDeleteResult.Deleted;
+    }
+
+    private string TempPath(Guid documentId) =>
+        Path.Combine(_options.UploadDirectory, documentId.ToString("N") + DocumentOptions.TempFileExtension);
+
     [LoggerMessage(EventId = 2101, Level = LogLevel.Information, Message = "Upload accepted as document {DocumentId}")]
     private static partial void LogAccepted(ILogger logger, Guid documentId);
 
     [LoggerMessage(EventId = 2102, Level = LogLevel.Information, Message = "Upload rejected: {Check}")]
     private static partial void LogRejected(ILogger logger, UploadCheck check);
+
+    [LoggerMessage(EventId = 2103, Level = LogLevel.Information, Message = "Document {DocumentId} deleted")]
+    private static partial void LogDeleted(ILogger logger, Guid documentId);
+
+    [LoggerMessage(EventId = 2104, Level = LogLevel.Information, Message = "Document {DocumentId} was already deleted")]
+    private static partial void LogAlreadyDeleted(ILogger logger, Guid documentId);
+
+    [LoggerMessage(EventId = 2105, Level = LogLevel.Error, Message = "Deleting document {DocumentId} failed")]
+    private static partial void LogDeleteFailed(ILogger logger, Exception exception, Guid documentId);
 }
