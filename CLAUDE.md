@@ -12,7 +12,7 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 - `main`: stable, **Matt only**. Claude Code never commits, pushes or merges to `main`.
 - `dev`: the integration branch. Claude Code never pushes to it directly; changes arrive by PR.
 - Work on a feature branch from `dev` (`git switch dev && git pull && git switch -c <type>/<short-name>`), push it, and open the PR with `gh pr create --base dev`.
-- Claude Code may merge a PR into `dev` once a fresh review has passed. Matt merges `dev` into `main`.
+- Claude Code may merge a PR into `dev` once a fresh review has passed: it approved with no findings, or its fixes had their one re-check (see the review-cycle cap below) and no critical, high or behaviour-changing medium finding is left unfixed. Fixes for the re-check's other findings may merge without another review; flagging them to Matt is informational, not a wait. Matt merges `dev` into `main`.
 
 ### Guards are a soft gate, not a hard one
 Matt's decision (8 Dec 2026): for a small project, client-side guards plus GitHub branch protection are enough. The risks are accepted knowingly:
@@ -82,7 +82,11 @@ Delegate by area; keep briefs short and ask for short reports. Never route work 
 **Independent review rule:** work is never validated in the context window that produced it.
 - Reviewers are fresh agents (never `fork`). Brief them only with the target, the diff command, a neutral one-line purpose taken from the PR or commit message, and the findings format. Don't include the author's reasoning, design rationale or what was already checked.
 - The author reports findings verbatim and doesn't dismiss them. Disagreements go to a fresh `senior-contrarian` or to Matt.
-- A fix to review findings is re-checked by another fresh review, not by the author's own tests.
+- **Review cycles are capped** (Matt, 9 Dec 2026). A fix to review findings gets **one** re-check by a fresh reviewer, not the author's own tests. Why: on PRs #4 and #5 three rounds each produced shrinking findings (medium, then low, then wording); on larger PRs that becomes excessive.
+  - **Scope:** the re-check covers the fix commits. The reviewer may read surrounding code to see whether a fix broke something nearby, but reports only on the fixes. It's a `specialist-review`, or a `deep-review` limited to the fix commits when the fixes span several areas; either way, one round.
+  - **Severity is the reviewer's label**, never the author's; in a `deep-review` re-check it's the team lead's final call. Each medium carries the findings format's `Changes behaviour` field; a medium without it counts as `yes`.
+  - **Critical, high, or a medium that changes behaviour:** fix it, then ask Matt whether to run another round. An approved extra round is one more single re-check under these same rules. If Matt declines it, the fixed finding no longer blocks the merge; an unfixed one blocks until Matt waives it.
+  - **Any other finding** (low, or a medium that doesn't change behaviour, such as a doc contradiction or a test gap for unchanged behaviour): fix it, cover it with a test where one applies, record it in the PR or evidence log, with no further round. Mention any such medium to Matt in the PR description.
 - The advisor sees the author's transcript, so it doesn't count as an independent review.
 
 - `/specialist-review [target]`: one area specialist; for single commits and small diffs.
