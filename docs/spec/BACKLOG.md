@@ -53,7 +53,7 @@ New mock (N questions) ─► pick N random seed passages across all docs    │
 | `EMBEDDING_PROVIDER` | `Fake` or `Voyage` | `Fake` |
 | `VOYAGE_API_KEY` | Voyage AI API key | empty |
 | `VOYAGE_MODEL` | Voyage model | `voyage-4` |
-| `EMBEDDING_DIMENSIONS` | Vector size. Fixed by the database migration: the app refuses to start if they differ | `1024` |
+| `EMBEDDING_DIMENSIONS` | Vector size. Fixed by the database migration: the app refuses to start if this differs from the migration's vector column size | `1024` |
 
 With both providers on `Fake`, the app runs end to end with no keys and no cost, which is what the tests and CI use.
 
@@ -84,7 +84,7 @@ As a developer, I want `IQuestionGenerator` and `IEmbeddingProvider` as separate
 - Given `LLM_PROVIDER=Fake`, when a question is requested, then a canned, schema-valid question is returned that cites passage IDs from its input.
 - Given `EMBEDDING_PROVIDER=Fake`, when text is embedded, then a deterministic vector of `EMBEDDING_DIMENSIONS` length is returned (the same text always gives the same vector).
 - Given `Anthropic` or `Voyage` is selected but its key is empty, when the app starts, then it stops with a clear configuration error naming the missing variable.
-- Given `EMBEDDING_DIMENSIONS` differs from the size of the database's vector column, when the app starts, then it stops with a configuration error naming both values (the column size is fixed by the migration, so changing it means a new migration and re-embedding).
+- Given `EMBEDDING_DIMENSIONS` differs from the vector size declared in the EF model and migration, when the app starts (checked against the model, so it works on a fresh database before migrations run), then it stops with a configuration error naming both values (the column size is fixed by the migration, so changing it means a new migration and re-embedding).
 - Given any provider, when a page renders, then no key, prompt or provider response reaches the browser.
 
 ---

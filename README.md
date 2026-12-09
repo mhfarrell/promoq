@@ -11,7 +11,7 @@ Requires Docker.
 docker compose up --build   # app at http://localhost:8080
 ```
 
-No configuration is needed. The defaults `LLM_PROVIDER=Fake` and `EMBEDDING_PROVIDER=Fake` serve canned questions and local vectors, so it runs at zero cost with no API keys. For real generation set `LLM_PROVIDER=Anthropic` + `LLM_API_KEY`, and `EMBEDDING_PROVIDER=Voyage` + `VOYAGE_API_KEY`. The database isn't exposed outside Docker and uses a local-only default password. To override settings, `cp .env.example .env` and edit (`.env` is gitignored).
+No configuration is needed. The defaults `LLM_PROVIDER=Fake` and `EMBEDDING_PROVIDER=Fake` serve canned questions and local vectors, so it runs at zero cost with no API keys. For real generation set `LLM_PROVIDER=Anthropic` + `LLM_API_KEY`, and `EMBEDDING_PROVIDER=Voyage` + `VOYAGE_API_KEY`. Optional: `LLM_MODEL` (default `claude-opus-5-5`), `VOYAGE_MODEL` (default `voyage-4`) and `EMBEDDING_DIMENSIONS` (`1024`, fixed by the database migration). The database isn't exposed outside Docker and uses a local-only default password. To override settings, `cp .env.example .env` and edit (`.env` is gitignored).
 
 _The live URL will be added here once deployed._
 

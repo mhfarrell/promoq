@@ -67,6 +67,24 @@ Two fresh `fullstack-developer` reviewers (Opus, medium), each briefed only with
 
 **Lesson:** Claude's tests checked the cases Claude had in mind, such as a migration name. The reviewer measured the miss rate across random keys and tried real C# configuration code, and both found what Claude's tests couldn't. The same pattern shows up in the setup log.
 
+### Re-checks by new fresh reviewers
+Each set of fixes went to a new fresh reviewer, briefed with only the fix commit's diff and its commit message.
+
+**PR #4: approve.** Three low findings, all fixed:
+- The Kubernetes secret references weren't optional, so an existing kind setup without a Voyage key would fail to start even with the Fake provider. Fix: `optional: true`; the app's own start-up check still reports a missing key when a real provider is chosen.
+- The dimension check didn't say what happens on a fresh database before migrations run. Fix: it now checks against the size declared in the EF model.
+- One sentence was unclear. Reworded. A note about documenting the new settings in the README was also done.
+
+**PR #5: approve with fixes**, found by trying inputs:
+| Severity | Finding | Fix |
+|---|---|---|
+| medium | Claude's fix for line-wide skips stripped "to the next space", and **minified JSON has no spaces**, so a key after an integrity hash on the same line was still hidden | Strip only the base64 characters of the hash or data |
+| low | Short code values with a digit (`voyageKey = settings2.Key;`) were still flagged | 20+ characters, also stops at `)` and `;` |
+| low | A docs slug with a digit (`pa-…-v3`) was flagged, and a digit-free key was missed | The `pa-` rule now needs mixed case, which slugs never have |
+| note | `bearer` in lower case wasn't matched | Fixed |
+
+**Lesson:** Claude's first fix for a finding had its own gap (minified JSON). That's why the repo rule sends fixes to another fresh review instead of trusting the author's tests, which passed every time.
+
 ## Session token usage (`/cost`, before the closing reviews)
 | Model | What it did | Input | Output | Cache read | Cache write |
 |---|---|---|---|---|---|
