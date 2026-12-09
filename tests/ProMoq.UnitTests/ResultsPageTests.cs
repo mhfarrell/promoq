@@ -118,15 +118,13 @@ public sealed class ResultsPageTests : BunitContext
     }
 
     [Fact]
-    public void PrerenderSkipsLoad()
+    public void GridIsLabelled()
     {
-        // Strict mock with no setup: a load during prerender would throw and show the error.
-        SetRendererInfo(new RendererInfo("Static", isInteractive: false));
+        Lists(new AttemptSummary(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UnixEpoch, new AttemptScore(1, 1)));
 
         var cut = Render<Results>();
 
-        cut.Find("[data-testid=loading]");
-        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
+        cut.Find("table").GetAttribute("aria-label").Should().Be("Past attempts, newest first");
     }
 
     private void Lists(params AttemptSummary[] attempts) =>

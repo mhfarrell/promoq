@@ -11,6 +11,7 @@ public sealed partial class Results : IDisposable
     private readonly CancellationTokenSource _disposed = new();
     private LoadState _state = LoadState.Loading;
     private IReadOnlyList<AttemptSummary> _attempts = [];
+    private IQueryable<AttemptSummary> _rows = Enumerable.Empty<AttemptSummary>().AsQueryable();
     private PageHeader? _header;
     private bool _focusHeading;
 
@@ -18,16 +19,7 @@ public sealed partial class Results : IDisposable
 
     [Inject] private ILogger<Results> Logger { get; set; } = default!;
 
-    protected override async Task OnInitializedAsync()
-    {
-        // Prerendering only shows "Loading"; the interactive render loads once, so the list isn't fetched twice.
-        if (!RendererInfo.IsInteractive)
-        {
-            return;
-        }
-
-        await LoadAsync();
-    }
+    protected override async Task OnInitializedAsync() => await LoadAsync();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -61,6 +53,8 @@ public sealed partial class Results : IDisposable
         try
         {
             _attempts = await AttemptReview.ListAsync(_disposed.Token);
+            // One queryable per load, so the grid doesn't see new items (and refresh) on every render.
+            _rows = _attempts.AsQueryable();
             _state = LoadState.Loaded;
         }
         catch (OperationCanceledException) when (_disposed.IsCancellationRequested)

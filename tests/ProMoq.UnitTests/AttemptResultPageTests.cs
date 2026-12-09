@@ -329,18 +329,6 @@ public sealed class AttemptResultPageTests : BunitContext
         cut.FindAll("summary").Should().BeEmpty();
     }
 
-    [Fact]
-    public void PrerenderSkipsLoad()
-    {
-        // Strict mock with no setup: a load during prerender would throw and show the error.
-        SetRendererInfo(new RendererInfo("Static", isInteractive: false));
-
-        var cut = RenderPage();
-
-        cut.Find("[data-testid=loading]");
-        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
-    }
-
     private void At(string relative)
     {
         var navigation = Services.GetRequiredService<NavigationManager>();

@@ -246,20 +246,6 @@ public sealed class SourcePageTests : BunitContext
     }
 
     [Fact]
-    public void PrerenderSkipsLoad()
-    {
-        _library.Setup(l => l.GetSourceAsync(5, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException(Sentinel));
-        SetRendererInfo(new RendererInfo("Static", isInteractive: false));
-
-        var cut = Render<Source>(p => p.Add(s => s.PassageId, "5"));
-
-        // A load during prerender would fail and show the error.
-        cut.Find("[data-testid=loading]");
-        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
-    }
-
-    [Fact]
     public void SameIdKeepsView()
     {
         var pending = new TaskCompletionSource<SourcePassageView?>();

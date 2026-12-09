@@ -30,9 +30,8 @@ public sealed partial class AttemptResult : IDisposable
 
     protected override async Task OnParametersSetAsync()
     {
-        // Prerendering only shows "Loading"; the interactive render loads once. A re-render with the same ID keeps
-        // the page (and any open questions) as it is.
-        if (!RendererInfo.IsInteractive || _loadedFor == AttemptId)
+        // A re-render with the same ID keeps the page (and any open questions) as it is.
+        if (_loadedFor == AttemptId)
         {
             return;
         }

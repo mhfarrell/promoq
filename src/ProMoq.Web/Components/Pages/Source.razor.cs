@@ -45,8 +45,8 @@ public sealed partial class Source : IDisposable
             ? (ReviewText.QuestionHref(attemptId, number), ReviewText.BackToQuestion(number))
             : (null, null);
 
-        // Prerendering only shows "Loading"; the interactive render loads once per passage.
-        if (!RendererInfo.IsInteractive || _loadedFor == PassageId)
+        // Load once per passage: a re-render with the same ID (only the query changing, say) keeps the view.
+        if (_loadedFor == PassageId)
         {
             return;
         }

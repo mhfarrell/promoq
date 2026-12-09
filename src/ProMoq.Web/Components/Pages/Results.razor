@@ -31,7 +31,7 @@
 
     case LoadState.Loaded:
         <div class="min-w-0" data-testid="attempts">
-            <FluentDataGrid Items="_attempts.AsQueryable()" ItemKey="a => a.AttemptId" TGridItem="AttemptSummary"
+            <FluentDataGrid Items="_rows" ItemKey="a => a.AttemptId" TGridItem="AttemptSummary"
                             DisplayMode="DataGridDisplayMode.Table" MultiLine="true" aria-label="Past attempts, newest first">
                 <TemplateColumn Title="Date" TGridItem="AttemptSummary">
                     <span class="break-words" data-testid="attempt-date">@ReviewText.Date(context.SubmittedAt)</span>
