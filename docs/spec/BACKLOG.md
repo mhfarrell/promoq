@@ -21,6 +21,7 @@ Laid out like an Azure DevOps board: **Epic → Feature → User Story**, with n
 | D7 | **Marking is deterministic.** The correct answer is fixed at generation, so marking is a plain comparison in code |
 | D8 | **Tests:** xUnit and Moq (unit); xUnit and Testcontainers with Postgres and pgvector (integration); NUnit and Playwright (UI and end to end); an **AI evaluation suite** against the real providers for semantic retrieval, factual accuracy, citation validity, question ambiguity and prompt injection |
 | D9 | **Stack:** .NET 10 and C#; Blazor Interactive Server; Fluent UI Blazor (components and theming) and Tailwind CSS (layout and spacing only); EF Core and Npgsql; PostgreSQL and pgvector; Claude and Voyage AI; Docker Compose |
+| D10 | **Whole textbooks upload.** Limits are 300 MB and 5,000 pages per PDF, up to 10 files per batch, so the reference books (Gray's Anatomy 1918: 13 MB, 4,324 pages; a 276 MB, 4,273-page medical textbook) fit unsplit. Processing runs in the background, one document at a time, in page batches, with progress shown |
 
 ## Shape of the system
 
@@ -103,7 +104,7 @@ As a student, I want to upload several PDFs at once, so all my material is avail
 **S2.1.2: Reject unsafe or invalid files**
 As the system, I want every upload treated as untrusted, so a bad file can't harm the app.
 - Given a file whose first bytes aren't `%PDF-`, when it's uploaded, then it's rejected as "PDF files only", **whatever its extension or declared content type**.
-- Given a file over the size limit (20 MB) or the page limit (300 pages), when it's uploaded, then it's rejected with the limit stated, before full processing.
+- Given a file over the size limit (300 MB) or the page limit (5,000 pages), when it's uploaded, then it's rejected with the limit stated, before full processing. *(Matt, 9 Dec 2026: raised from 20 MB / 300 pages so whole textbooks fit; see D10.)*
 - Given a corrupt, encrypted or text-less (scanned) PDF, when it's processed, then it's marked *Failed* with a plain reason and nothing crashes.
 - Given a file name such as `'; DROP TABLE documents;--<script>.pdf`, when it's uploaded, then it's stored as a display name only, rendered as plain text, and the database is unaffected. All database access goes through EF Core parameters; there is no string-built SQL.
 - Given an upload, when it's processed, then the original file isn't kept on disk; only the extracted text is stored.
