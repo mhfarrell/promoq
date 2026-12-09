@@ -1,0 +1,123 @@
+@page "/results/{AttemptId:guid}"
+@using ProMoq.Web.Exams
+
+@* Interactive through Routes. Stems, options, explanations, document names and excerpts are stored model output or
+   PDF text: rendered as text only, never MarkupString. Fixed wording, hrefs and dates come from ReviewText. *@
+
+<PageTitle>Mock results · ProMoq</PageTitle>
+
+<h1 class="mb-4">Mock results</h1>
+
+@switch (_state)
+{
+    case LoadState.Loading:
+        <p role="status" data-testid="loading">Loading the results…</p>
+        break;
+
+    case LoadState.Error:
+        <div role="alert" data-testid="load-error">
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@ReviewText.LoadFailed</FluentMessageBar>
+        </div>
+        <div class="mt-2 flex flex-wrap gap-2">
+            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="RetryAsync" data-testid="retry">Try again</FluentButton>
+            <a href="@ReviewText.ResultsListHref" class="self-center rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+               data-testid="results-link">All results</a>
+        </div>
+        break;
+
+    case LoadState.NotFound:
+    case LoadState.NotSubmitted:
+        <div data-testid="@(_state == LoadState.NotFound ? "not-found" : "not-submitted")">
+            <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">@(_state == LoadState.NotFound ? ExamMessages.AttemptNotFound : ReviewText.NotSubmitted)</FluentMessageBar>
+        </div>
+        <p class="mt-3">
+            <a href="@ReviewText.ResultsListHref" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+               data-testid="results-link">All results</a>
+        </p>
+        break;
+
+    case LoadState.Loaded when _review is not null:
+        <p class="m-0" data-testid="submitted-at">Submitted @ReviewText.Date(_review.SubmittedAt)</p>
+        <p class="mb-4 mt-1 text-lg font-semibold" data-testid="score">Score: @ReviewText.Score(_review.Score)</p>
+
+        <h2 id="questions-heading" class="mb-2">Questions</h2>
+        <p class="mb-3">Open a question to see your answer, the correct answer, the explanation and its sources.</p>
+        <ol aria-labelledby="questions-heading" class="m-0 flex list-none flex-col gap-2 p-0" data-testid="questions">
+            @foreach (var question in _review.Questions)
+            {
+                var number = question.Number;
+                var correct = question.IsCorrect;
+                var differs = !correct;
+                var selected = OptionText(question, question.SelectedOptionIndex);
+                var right = OptionText(question, question.CorrectOptionIndex);
+
+                <li @key="number" class="min-w-0" data-testid="review-question">
+                    <details class="rounded border border-solid p-2">
+                        <summary class="cursor-pointer rounded break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid">
+                            <span aria-hidden="true" data-testid="mark">@(correct ? "✔" : "✘")</span>
+                            <span class="font-semibold">Question @number<span class="sr-only">, <span data-testid="mark-text">@(correct ? ReviewText.Correct : ReviewText.Incorrect)</span></span>:</span>
+                            <span class="whitespace-pre-line" data-testid="stem">@question.Stem</span>
+                        </summary>
+
+                        <div class="mt-3 flex flex-col gap-3">
+                            <dl class="m-0 flex flex-col gap-2">
+                                <div data-testid="your-answer">
+                                    <dt class="font-semibold">Your answer</dt>
+                                    @if (selected is null)
+                                    {
+                                        <dd class="m-0 italic" data-testid="unanswered">@ReviewText.Unanswered</dd>
+                                    }
+                                    else
+                                    {
+                                        <dd class="m-0 min-w-0 break-words">@selected</dd>
+                                    }
+                                </div>
+                                <div class="@(differs ? "border-l-4 border-solid pl-3" : null)" data-testid="correct-answer">
+                                    <dt class="font-semibold">Correct answer</dt>
+                                    <dd class="@(differs ? "m-0 min-w-0 break-words font-semibold" : "m-0 min-w-0 break-words")">@right</dd>
+                                </div>
+                            </dl>
+
+                            <div>
+                                <h3 class="mb-1 text-base">Explanation</h3>
+                                <p class="m-0 whitespace-pre-line break-words" data-testid="explanation">@question.Explanation</p>
+                            </div>
+
+                            @if (question.Sources.Count > 0)
+                            {
+                                <div>
+                                    <h3 id="@($"sources-{number}")" class="mb-1 text-base" data-testid="backed-by">@ReviewText.BackedBy(question.Sources.Count)</h3>
+                                    <ul aria-labelledby="@($"sources-{number}")" class="m-0 flex flex-col gap-2 pl-5" data-testid="sources">
+                                        @foreach (var source in question.Sources)
+                                        {
+                                            if (source.Removed)
+                                            {
+                                                <li class="italic" data-testid="source-removed">@ReviewText.SourceRemoved</li>
+                                            }
+                                            else
+                                            {
+                                                <li class="min-w-0" data-testid="source">
+                                                    <a href="@ReviewText.SourceHref(source.PassageId)"
+                                                       class="block rounded break-words underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid">
+                                                        <span class="font-semibold" data-testid="source-doc">@source.DocumentName</span>,
+                                                        <span data-testid="source-page">page @source.PageNumber</span>
+                                                        <span class="block" data-testid="source-excerpt">@source.Excerpt</span>
+                                                    </a>
+                                                </li>
+                                            }
+                                        }
+                                    </ul>
+                                </div>
+                            }
+                        </div>
+                    </details>
+                </li>
+            }
+        </ol>
+
+        <p class="mt-4">
+            <a href="@ReviewText.ResultsListHref" class="rounded underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid"
+               data-testid="results-link">All results</a>
+        </p>
+        break;
+}

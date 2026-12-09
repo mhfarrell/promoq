@@ -268,7 +268,7 @@ public sealed class SittingPageTests : BunitContext
         Radios(cut).Should().BeEmpty();
         cut.FindAll("[data-testid=submit]").Should().BeEmpty();
         cut.FindAll("[data-testid=next]").Should().BeEmpty();
-        cut.Find("[data-testid=review-note]").TextContent.Should().Contain("detailed review");
+        cut.Find("[data-testid=results-link]").GetAttribute("href").Should().Be(ReviewText.ResultHref(_attemptId));
         cut.Find("[data-testid=announcer]").TextContent.Trim().Should().Be("You scored 2 / 3 (67%)");
         _sitting.Verify(s => s.SaveAnswerAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()),
             Times.Never);
@@ -284,6 +284,21 @@ public sealed class SittingPageTests : BunitContext
         cut.Find("[data-testid=score]").TextContent.Should().Be("You scored 1 / 3 (33%)");
         Radios(cut).Should().BeEmpty();
         cut.FindAll("[data-testid=locked]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void S5_1_1_SittingLinksResult()
+    {
+        Started(View(0, 1, null) with { Submitted = true, Score = new AttemptScore(1, 3) });
+
+        var cut = RenderPage();
+
+        var link = cut.Find("[data-testid=results-link]");
+        link.TagName.Should().Be("A");
+        link.GetAttribute("href").Should().Be($"results/{_attemptId:D}");
+        // Next to the locked score, in the same result section.
+        link.Closest("[data-testid=result]").Should().NotBeNull();
+        cut.Markup.Should().NotContain("coming soon");
     }
 
     [Fact]

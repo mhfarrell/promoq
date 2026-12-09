@@ -1,0 +1,263 @@
+using AngleSharp.Dom;
+using Bunit;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.FluentUI.AspNetCore.Components;
+using Moq;
+using ProMoq.Web.Components.Pages;
+using ProMoq.Web.Exams;
+
+namespace ProMoq.UnitTests;
+
+/// <summary>S5.1.1 AC1-AC2 and S5.1.2: one attempt's review page, with IAttemptReview mocked.</summary>
+public sealed class AttemptResultPageTests : BunitContext
+{
+    private const string Sentinel = "SENTINEL-do-not-leak-4b7d";
+
+    private readonly Mock<IAttemptReview> _review = new(MockBehavior.Strict);
+    private readonly Guid _attemptId = Guid.NewGuid();
+
+    public AttemptResultPageTests()
+    {
+        Services.AddFluentUIComponents();
+        Services.AddLogging();
+        Services.AddSingleton(_review.Object);
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        SetRendererInfo(new RendererInfo("Server", isInteractive: true));
+    }
+
+    [Fact]
+    public void S5_1_1_AC1_ScoreAndMarks()
+    {
+        Found(new AttemptScore(1, 3),
+            Question(1, selected: 0, correct: 0),
+            Question(2, selected: 1, correct: 2),
+            Question(3, selected: null, correct: 3));
+
+        var cut = RenderPage();
+
+        cut.Find("[data-testid=score]").TextContent.Should().Be("Score: 1 / 3 (33%)");
+        var questions = Questions(cut);
+        questions.Should().HaveCount(3);
+        questions.Select(q => q.QuerySelector("[data-testid=mark]")!.TextContent).Should().Equal("✔", "✘", "✘");
+        questions.Should().OnlyContain(q => q.QuerySelector("[data-testid=mark]")!.GetAttribute("aria-hidden") == "true");
+        questions.Select(q => q.QuerySelector("[data-testid=mark-text]")!.TextContent)
+            .Should().Equal(ReviewText.Correct, ReviewText.Incorrect, ReviewText.Incorrect);
+        questions.Should().OnlyContain(q => q.QuerySelector("[data-testid=mark-text]")!.ParentElement!.ClassList.Contains("sr-only"));
+        questions.Select(q => q.QuerySelector("summary [data-testid=stem]")!.TextContent)
+            .Should().Equal("Stem 1", "Stem 2", "Stem 3");
+    }
+
+    [Fact]
+    public void S5_1_1_AC2_Expand()
+    {
+        Found(new AttemptScore(0, 1), Question(1, selected: 1, correct: 2));
+
+        var cut = RenderPage();
+
+        // Native disclosure: closed until the user opens it; the details hold the answers and explanation.
+        var details = Questions(cut)[0].QuerySelector("details")!;
+        details.HasAttribute("open").Should().BeFalse();
+        details.QuerySelector("summary").Should().NotBeNull();
+        Answer(details, "your-answer").Should().Be("Q1 option 1");
+        Answer(details, "correct-answer").Should().Be("Q1 option 2");
+        details.QuerySelector("[data-testid=explanation]")!.TextContent.Should().Be("Because 1.");
+        details.QuerySelectorAll("dt").Select(d => d.TextContent).Should().Equal("Your answer", "Correct answer");
+    }
+
+    [Fact]
+    public void S5_1_1_AC2_DiffersStyled()
+    {
+        Found(new AttemptScore(1, 2), Question(1, selected: 1, correct: 2), Question(2, selected: 3, correct: 3));
+
+        var cut = RenderPage();
+        var wrong = Questions(cut)[0].QuerySelector("[data-testid=correct-answer]")!;
+        var right = Questions(cut)[1].QuerySelector("[data-testid=correct-answer]")!;
+
+        // Not colour alone: a left border and bold text, beside the "Correct answer" label.
+        wrong.ClassList.Should().Contain(["border-l-4", "border-solid"]);
+        wrong.QuerySelector("dd")!.ClassList.Should().Contain("font-semibold");
+        right.ClassList.Should().NotContain("border-l-4");
+        right.QuerySelector("dd")!.ClassList.Should().NotContain("font-semibold");
+    }
+
+    [Fact]
+    public void S5_1_1_AC2_Unanswered()
+    {
+        Found(new AttemptScore(0, 1), Question(1, selected: null, correct: 0));
+
+        var cut = RenderPage();
+        var question = Questions(cut)[0];
+
+        question.QuerySelector("[data-testid=unanswered]")!.TextContent.Should().Be(ReviewText.Unanswered);
+        question.QuerySelector("[data-testid=mark-text]")!.TextContent.Should().Be(ReviewText.Incorrect);
+        Answer(question, "correct-answer").Should().Be("Q1 option 0");
+        question.QuerySelector("[data-testid=correct-answer]")!.ClassList.Should().Contain("border-l-4");
+    }
+
+    [Fact]
+    public void S5_1_2_AC1_OneSource()
+    {
+        Found(new AttemptScore(1, 1), Question(1, 0, 0, Source(42, "Gray's Anatomy.pdf", 137, "The brachial plexus is…")));
+
+        var cut = RenderPage();
+        var question = Questions(cut)[0];
+
+        question.QuerySelector("[data-testid=backed-by]")!.TextContent.Should().Be("Backed by 1 source");
+        var link = question.QuerySelector("[data-testid=source] a")!;
+        link.GetAttribute("href").Should().Be("sources/42");
+        link.QuerySelector("[data-testid=source-doc]")!.TextContent.Should().Be("Gray's Anatomy.pdf");
+        link.QuerySelector("[data-testid=source-page]")!.TextContent.Should().Be("page 137");
+        link.QuerySelector("[data-testid=source-excerpt]")!.TextContent.Should().Be("The brachial plexus is…");
+    }
+
+    [Fact]
+    public void S5_1_2_AC2_TwoDocuments()
+    {
+        Found(new AttemptScore(1, 1), Question(1, 0, 0,
+            Source(7, "Gray's Anatomy.pdf", 12, "First excerpt."),
+            Source(9, "Brachial plexus.pdf", 3, "Second excerpt.")));
+
+        var cut = RenderPage();
+        var question = Questions(cut)[0];
+
+        question.QuerySelector("[data-testid=backed-by]")!.TextContent.Should().Be("Backed by 2 sources");
+        var links = question.QuerySelectorAll("[data-testid=source] a");
+        links.Should().HaveCount(2);
+        links.Select(l => l.GetAttribute("href")).Should().Equal("sources/7", "sources/9");
+        links.Select(l => l.QuerySelector("[data-testid=source-doc]")!.TextContent)
+            .Should().Equal("Gray's Anatomy.pdf", "Brachial plexus.pdf");
+        links.Select(l => l.QuerySelector("[data-testid=source-page]")!.TextContent).Should().Equal("page 12", "page 3");
+        // The list is labelled by the "Backed by" heading.
+        var list = question.QuerySelector("[data-testid=sources]")!;
+        list.GetAttribute("aria-labelledby").Should().Be(question.QuerySelector("[data-testid=backed-by]")!.Id);
+    }
+
+    [Fact]
+    public void S5_1_2_AC3_RemovedSource()
+    {
+        Found(new AttemptScore(1, 2),
+            Question(1, 0, 0, Source(5, "kept.pdf", 2, "Kept excerpt."), new ReviewSource(6, true, null, null, null)),
+            Question(2, 1, 0, Source(8, "other.pdf", 4, "Other excerpt.")));
+
+        var cut = RenderPage();
+        var first = Questions(cut)[0];
+
+        var removed = first.QuerySelector("[data-testid=source-removed]")!;
+        removed.TextContent.Should().Be(ReviewText.SourceRemoved);
+        removed.QuerySelector("a").Should().BeNull();
+        cut.FindAll("a[href='sources/6']").Should().BeEmpty();
+        first.QuerySelector("[data-testid=backed-by]")!.TextContent.Should().Be("Backed by 2 sources");
+        // The rest of the page still works.
+        first.QuerySelector("[data-testid=source] a")!.GetAttribute("href").Should().Be("sources/5");
+        Questions(cut)[1].QuerySelector("[data-testid=source] a")!.GetAttribute("href").Should().Be("sources/8");
+        cut.Find("[data-testid=score]").TextContent.Should().Be("Score: 1 / 2 (50%)");
+    }
+
+    [Fact]
+    public void S5_1_2_HostileTextEscaped()
+    {
+        const string Hostile = "<script>alert('x')</script><img src=x onerror=alert(1)>";
+        Found(new AttemptScore(0, 1), new ReviewQuestion(1, Hostile, [Hostile, "<b>B</b>"], 0, 1, Hostile,
+            [Source(3, "<b>doc</b>.pdf", 1, Hostile)]));
+
+        var cut = RenderPage();
+
+        cut.FindAll("script").Should().BeEmpty();
+        cut.FindAll("img").Should().BeEmpty();
+        cut.FindAll("b").Should().BeEmpty();
+        cut.Find("[data-testid=stem]").TextContent.Should().Be(Hostile);
+        Answer(cut.Find("[data-testid=review-question]"), "your-answer").Should().Be(Hostile);
+        Answer(cut.Find("[data-testid=review-question]"), "correct-answer").Should().Be("<b>B</b>");
+        cut.Find("[data-testid=explanation]").TextContent.Should().Be(Hostile);
+        cut.Find("[data-testid=source-doc]").TextContent.Should().Be("<b>doc</b>.pdf");
+        cut.Find("[data-testid=source-excerpt]").TextContent.Should().Be(Hostile);
+        cut.Markup.Should().Contain("&lt;script&gt;");
+    }
+
+    [Fact]
+    public void S5_1_1_NotFound()
+    {
+        Returns(AttemptReviewResult.NotFound);
+
+        var cut = RenderPage();
+
+        cut.Find("[data-testid=not-found]").TextContent.Should().Contain(ExamMessages.AttemptNotFound);
+        cut.FindAll("[data-testid=score]").Should().BeEmpty();
+        cut.Find("[data-testid=results-link]").GetAttribute("href").Should().Be(ReviewText.ResultsListHref);
+    }
+
+    [Fact]
+    public void S5_1_1_NotSubmitted()
+    {
+        Returns(AttemptReviewResult.NotSubmitted);
+
+        var cut = RenderPage();
+
+        cut.Find("[data-testid=not-submitted]").TextContent.Should().Contain(ReviewText.NotSubmitted);
+        cut.FindAll("[data-testid=score]").Should().BeEmpty();
+        cut.FindAll("[data-testid=review-question]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task S5_1_1_LoadingThenError()
+    {
+        var pending = new TaskCompletionSource<AttemptReviewResult>();
+        _review.Setup(r => r.GetAsync(_attemptId, It.IsAny<CancellationToken>())).Returns(pending.Task);
+
+        var cut = RenderPage();
+        cut.Find("[data-testid=loading]").GetAttribute("role").Should().Be("status");
+
+        await cut.InvokeAsync(() => pending.SetException(new InvalidOperationException(Sentinel)));
+
+        var error = cut.Find("[data-testid=load-error]");
+        error.GetAttribute("role").Should().Be("alert");
+        error.TextContent.Should().Contain(ReviewText.LoadFailed);
+        cut.Markup.Should().NotContain(Sentinel);
+    }
+
+    [Fact]
+    public void S5_1_1_FoundWithoutReview()
+    {
+        Returns(new AttemptReviewResult(AttemptReviewStatus.Found, null));
+
+        var cut = RenderPage();
+
+        cut.Find("[data-testid=load-error]").TextContent.Should().Contain(ReviewText.LoadFailed);
+    }
+
+    [Fact]
+    public void S5_1_1_BadIndexNoThrow()
+    {
+        // A bad stored index must not take the whole page down.
+        Found(new AttemptScore(0, 1), Question(1, selected: 9, correct: -1));
+
+        var cut = RenderPage();
+
+        Questions(cut).Should().ContainSingle();
+        cut.Find("[data-testid=unanswered]").TextContent.Should().Be(ReviewText.Unanswered);
+    }
+
+    private IRenderedComponent<AttemptResult> RenderPage() =>
+        Render<AttemptResult>(p => p.Add(s => s.AttemptId, _attemptId));
+
+    private void Returns(AttemptReviewResult result) =>
+        _review.Setup(r => r.GetAsync(_attemptId, It.IsAny<CancellationToken>())).ReturnsAsync(result);
+
+    private void Found(AttemptScore score, params ReviewQuestion[] questions) =>
+        Returns(new AttemptReviewResult(AttemptReviewStatus.Found,
+            new AttemptReview(_attemptId, Guid.NewGuid(), new DateTimeOffset(2026, 12, 9, 14, 5, 0, TimeSpan.Zero), score, questions)));
+
+    private static ReviewQuestion Question(int number, int? selected, int correct, params ReviewSource[] sources) =>
+        new(number, $"Stem {number}", [.. Enumerable.Range(0, 4).Select(i => $"Q{number} option {i}")], selected, correct,
+            $"Because {number}.", sources);
+
+    private static ReviewSource Source(long id, string name, int page, string excerpt) => new(id, false, name, page, excerpt);
+
+    private static IReadOnlyList<IElement> Questions(IRenderedComponent<AttemptResult> cut) =>
+        cut.FindAll("[data-testid=review-question]");
+
+    private static string Answer(IElement scope, string testId) =>
+        scope.QuerySelector($"[data-testid={testId}] dd")!.TextContent.Trim();
+}
