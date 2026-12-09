@@ -11,7 +11,7 @@ public sealed class AiConfigurationException(string message) : InvalidOperationE
 /// <summary>Startup checks for <c>Llm:*</c> and <c>Embedding:*</c>. Pure, so each rule is unit-testable.</summary>
 public static class AiConfigurationValidator
 {
-    /// <summary>Voyage's token cap per request for voyage-4 (120K for voyage-4-large).</summary>
+    /// <summary>Voyage's token cap per request for voyage-4. Other models may need a lower value (voyage-4-large: 120K, unverified); this bound is not model-aware.</summary>
     private const int VoyageMaxTokensPerRequest = 320_000;
 
     /// <summary>Returns every problem found; empty when the configuration is usable. No message contains a key.</summary>
@@ -58,7 +58,7 @@ public static class AiConfigurationValidator
 
         if (embedding.MaxTokensPerRequest is < 1 or > VoyageMaxTokensPerRequest)
         {
-            errors.Add($"Embedding:MaxTokensPerRequest must be between 1 and {VoyageMaxTokensPerRequest} (Voyage's limit for voyage-4).");
+            errors.Add($"Embedding:MaxTokensPerRequest must be between 1 and {VoyageMaxTokensPerRequest} (Voyage's limit for voyage-4; other models, such as voyage-4-large, may need a lower value).");
         }
 
         if (embedding.RequestsPerMinute < 1 || embedding.TokensPerMinute < 1 || embedding.RequestTimeoutSeconds < 1)
