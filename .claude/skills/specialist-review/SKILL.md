@@ -40,7 +40,7 @@ Launch the one agent as a **fresh** agent, never a `fork` (model and effort come
 Don't include your reasoning, design rationale, what you already tested, or which areas you think are fine. The reviewer reads `CLAUDE.md` and the code itself.
 
 ## 4. Report
-Report every finding **verbatim**, most severe first, plus anything the agent flagged as out of scope. You may try to reproduce a finding and mark it "reproduced" or "not reproduced", but **don't drop or downgrade any**: that would be validating your own work in your own context. If you disagree with a finding, say so on a separate line and offer to send it to a fresh `senior-contrarian`. Don't fix anything unless the user asks. After fixes, run **one** re-check with a fresh reviewer, scoped to the fix commits (`git diff <before-fix> <fix>`), not your own tests. The reviewer may read surrounding code but reports only on the fixes, and its severity labels decide. Fix any finding that isn't critical, high or a behaviour-changing medium, cover it with a test where one applies and record it in the PR; don't start another round. Only a critical or high finding, or a medium the reviewer says changes behaviour, justifies another round, and only after asking the user (see the review-cycle cap in `CLAUDE.md`).
+Report every finding **verbatim**, most severe first, plus anything the agent flagged as out of scope. You may try to reproduce a finding and mark it "reproduced" or "not reproduced", but **don't drop or downgrade any**: that would be validating your own work in your own context. If you disagree with a finding, say so on a separate line and offer to send it to a fresh `senior-contrarian`. Don't fix anything unless the user asks. After fixes, run **one** re-check with a fresh reviewer, scoped to the fix commits (`git diff <before-fix> <fix>`), not your own tests. The reviewer may read surrounding code but reports only on the fixes, and its severity labels decide. Fix any finding that isn't critical, high or a behaviour-changing medium, cover it with a test where one applies and record it in the PR or evidence log; don't start another round. Only a critical or high finding, or a medium the reviewer says changes behaviour, justifies another round, and only after asking the user (see the review-cycle cap in `CLAUDE.md`).
 
 ## Findings format (give this to the agent)
 ```
@@ -49,5 +49,6 @@ Report every finding **verbatim**, most severe first, plus anything the agent fl
 - Failure scenario: concrete input or state, and what goes wrong
 - Fix: the smallest change that fixes it
 - Confidence: high | medium | low
+- Changes behaviour: yes | no (medium only; a medium without it counts as yes)
 ```
 End with `Verdict: approve | approve with fixes | needs changes` and at most 3 lines of non-blocking notes. No findings is a valid result.
