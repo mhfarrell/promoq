@@ -7,7 +7,7 @@ namespace ProMoq.Web.Mocks;
 /// <summary>
 /// Generates one queued mock (S3.2.1, S3.2.3, S3.2.4). Picks the seeds, then for each seed, with up to
 /// <see cref="GenerationOptions.MaxParallel"/> in flight: retrieve related passages, generate, run the code checks,
-/// run the one model check, and save the question as soon as it passes, so progress shows "6 / 10 ready".
+/// shuffle the options (S3.2.3), run the one model check, and save the question as soon as it passes, so progress shows "6 / 10 ready".
 /// <para>
 /// <b>Counting.</b> Every seed ends as exactly one of Passed or Rejected; Generated is counted alongside:
 /// <list type="bullet">
@@ -56,7 +56,8 @@ public sealed partial class MockBuilder(
                 return;
             }
 
-            var picked = await retriever.PickSeedsAsync(requested.Value, randomSource.Create(), cancellationToken);
+            var random = randomSource.Create();
+            var picked = await retriever.PickSeedsAsync(requested.Value, random, cancellationToken);
             var seeds = picked.Distinct().Take(requested.Value).ToArray();
             if (seeds.Length == 0)
             {
@@ -65,11 +66,15 @@ public sealed partial class MockBuilder(
                 return;
             }
 
+            // Random isn't thread-safe, so every seed's option order is drawn here, in seed order, before the parallel
+            // loop: the loop never touches it, and a seeded source gives the same orders every run.
+            var work = seeds.Select(seed => new SeedWork(seed, OptionShuffle.Draw(random))).ToArray();
+
             // Retrieval is quick next to a model call, so it runs one at a time: the retriever needn't be thread-safe.
             using var retrievalGate = new SemaphoreSlim(1, 1);
             var parallel = new ParallelOptions { MaxDegreeOfParallelism = _maxParallel, CancellationToken = cancellationToken };
             await Parallel.ForEachAsync(
-                seeds, parallel, async (seed, token) => await BuildQuestionAsync(mockId, seed, retrievalGate, token));
+                work, parallel, async (item, token) => await BuildQuestionAsync(mockId, item, retrievalGate, token));
 
             var result = await store.FinishAsync(mockId, cancellationToken);
             LogFinished(logger, mockId, result.Status, result.Passed, result.Requested, result.Generated, result.Rejected);
@@ -91,9 +96,10 @@ public sealed partial class MockBuilder(
 
     /// <summary>One seed, start to finish. Throws only for cancellation or a store failure.</summary>
     private async Task BuildQuestionAsync(
-        Guid mockId, long seedId, SemaphoreSlim retrievalGate, CancellationToken cancellationToken)
+        Guid mockId, SeedWork work, SemaphoreSlim retrievalGate, CancellationToken cancellationToken)
     {
-        var outcome = await TryBuildQuestionAsync(mockId, seedId, retrievalGate, cancellationToken);
+        var seedId = work.SeedId;
+        var outcome = await TryBuildQuestionAsync(mockId, work, retrievalGate, cancellationToken);
         if (outcome.Question is null)
         {
             await store.RecordRejectedAsync(mockId, outcome.Generated, cancellationToken);
@@ -105,19 +111,23 @@ public sealed partial class MockBuilder(
     }
 
     private async Task<SeedOutcome> TryBuildQuestionAsync(
-        Guid mockId, long seedId, SemaphoreSlim retrievalGate, CancellationToken cancellationToken)
+        Guid mockId, SeedWork work, SemaphoreSlim retrievalGate, CancellationToken cancellationToken)
     {
+        var seedId = work.SeedId;
         var passages = await RetrieveAsync(mockId, seedId, retrievalGate, cancellationToken);
         if (passages.Count == 0)
         {
             return new SeedOutcome(null, Generated: false);
         }
 
-        var (question, generated) = await GenerateValidAsync(mockId, seedId, passages, cancellationToken);
-        if (question is null)
+        var (valid, generated) = await GenerateValidAsync(mockId, seedId, passages, cancellationToken);
+        if (valid is null)
         {
             return new SeedOutcome(null, generated);
         }
+
+        // Shuffled before the model check, so the check and the stored question see the same order (S3.2.3).
+        var question = OptionShuffle.Apply(valid, work.OptionOrder);
 
         // The model check sees only the passages the question cites (S3.2.3 AC2), in citation order.
         var byId = passages.ToDictionary(p => p.Id);
@@ -226,6 +236,9 @@ public sealed partial class MockBuilder(
     }
 
     private sealed record SeedOutcome(GeneratedQuestion? Question, bool Generated);
+
+    /// <summary>One seed and the option order its question gets, drawn before the parallel loop.</summary>
+    private sealed record SeedWork(long SeedId, IReadOnlyList<int> OptionOrder);
 
     [LoggerMessage(EventId = 3001, Level = LogLevel.Information, Message = "Mock {MockId} finished {Status}: {Passed} of {Requested} passed ({Generated} generated, {Rejected} rejected)")]
     private static partial void LogFinished(

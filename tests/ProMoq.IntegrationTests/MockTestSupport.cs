@@ -33,6 +33,7 @@ internal static class MockTestSupport
 
             builder.ConfigureTestServices(services =>
             {
+                services.AddSingleton<IRandomSource>(new SeededRandomSource());
                 services.AddSingleton(retriever);
                 if (generator is not null)
                 {
@@ -80,6 +81,30 @@ internal static class MockTestSupport
 
             await Task.Delay(50);
         }
+    }
+}
+
+/// <summary>A new <c>Random(Seed)</c> per mock, so option orders are repeatable (S3.2.3).</summary>
+internal sealed class SeededRandomSource : IRandomSource
+{
+    public const int Seed = 7;
+
+    public Random Create() => new(Seed);
+
+    /// <summary>
+    /// The options a question generated with <paramref name="options"/> is stored with, for the seed at 1-based
+    /// <paramref name="seedNumber"/> in pick order. The stub retrievers draw nothing, so seed n gets the nth permutation.
+    /// </summary>
+    public static IReadOnlyList<string> ExpectedOptions(IReadOnlyList<string> options, int correctIndex, long seedNumber)
+    {
+        var random = new Random(Seed);
+        int[] order = [];
+        for (var i = 1; i <= seedNumber; i++)
+        {
+            order = OptionShuffle.Draw(random);
+        }
+
+        return OptionShuffle.Apply(new GeneratedQuestion("Stem", options, correctIndex, "Why.", [1]), order).Options;
     }
 }
 

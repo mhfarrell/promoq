@@ -31,8 +31,9 @@ public class MockGenerationTests(PostgresAppFactory factory)
         questions.Should().AllSatisfy(q =>
         {
             q.Stem.Should().Be(FakeQuestionGenerator.Stem);
-            q.Options.Should().Equal(FakeQuestionGenerator.Options);
-            q.CorrectOptionIndex.Should().Be(FakeQuestionGenerator.CorrectOptionIndex);
+            q.Options.Should().Equal(SeededRandomSource.ExpectedOptions(
+                FakeQuestionGenerator.Options, FakeQuestionGenerator.CorrectOptionIndex, SeedOf(q, retriever.Base)));
+            q.Options[q.CorrectOptionIndex].Should().Be(FakeQuestionGenerator.Options[FakeQuestionGenerator.CorrectOptionIndex]);
             q.Explanation.Should().Be(FakeQuestionGenerator.Explanation);
             q.Sources.Should().HaveCount(2);
             var seed = q.Sources.Min(s => s.PassageId);
@@ -129,9 +130,10 @@ public class MockGenerationTests(PostgresAppFactory factory)
         questions.Select(q => SeedOf(q, retriever.Base)).Should().BeEquivalentTo(new long[] { 1, 2, 6 }, "no row for a rejected seed");
         questions.Should().AllSatisfy(q =>
         {
-            q.CorrectOptionIndex.Should().Be(2);
-            q.Options.Should().Equal(ScriptedGenerator.Options);
+            q.Options.Should().Equal(SeededRandomSource.ExpectedOptions(ScriptedGenerator.Options, 2, SeedOf(q, retriever.Base)));
+            q.Options[q.CorrectOptionIndex].Should().Be("Gamma");
         });
+        questions.Select(q => q.CorrectOptionIndex).Distinct().Should().HaveCountGreaterThan(1, "the options are shuffled");
         questions.Where(q => SeedOf(q, retriever.Base) <= 2).Should().HaveCount(2).And.AllSatisfy(q =>
             q.Sources.Select(s => s.PassageId).Should().Contain(retriever.SharedId));
 

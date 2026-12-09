@@ -170,6 +170,7 @@ As the system, I want passage text treated strictly as data, so text inside a PD
 **S3.2.3: Validate once, then store everything**
 As a student, I want bad questions filtered out, and the mock to need no AI once it's built.
 - Given a generated question, when it's validated, then code checks: 4 distinct non-empty options, exactly one correct, and every cited ID among the retrieved passages.
+- Given a question that passes the code checks, when it's prepared for the Claude check, then its four options are put in a random order and the correct index is remapped, so the correct answer is equally likely to be A, B, C or D (repeatable with a fixed seed in tests). *(Matt, 9 Dec 2026: review finding C2.)*
 - Given it passes the code checks, when the one Claude check runs, then Claude is shown only the cited passages and the question, and answers yes or no to "is the marked answer correct and the only correct one according to these passages?"
 - Given either check fails, when results are saved, then the question is discarded and counted, never served.
 - Given generation finishes, when the mock is saved, then each question's options, correct answer, explanation and source references are all stored, and the counts are recorded: generated, passed, rejected.
