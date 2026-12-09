@@ -27,6 +27,7 @@ public sealed partial class Sitting : IDisposable
     private AttemptView? _view;
     private int _index;
     private string? _refusal;
+    private StartAttemptStatus? _refusalStatus;
     private string? _loadError;
     private string? _saveError;
     private string? _submitError;
@@ -140,6 +141,7 @@ public sealed partial class Sitting : IDisposable
         _view = null;
         _index = 0;
         _refusal = null;
+        _refusalStatus = null;
         _loadError = null;
         _saveError = null;
         _submitError = null;
@@ -162,6 +164,7 @@ public sealed partial class Sitting : IDisposable
 
             if (!start.Started)
             {
+                _refusalStatus = start.Status;
                 _refusal = string.IsNullOrWhiteSpace(start.Error) ? RefusalText(start.Status) : start.Error;
                 return;
             }
@@ -250,12 +253,24 @@ public sealed partial class Sitting : IDisposable
             return;
         }
 
+        // A locked reload that failed cleared the view; nothing is left to update.
+        if (_view is null)
+        {
+            return;
+        }
+
         switch (outcome)
         {
             case SaveAnswerOutcome.Saved:
                 _saved[number] = option;
                 break;
             case SaveAnswerOutcome.Locked:
+                // An earlier queued save already reloaded the locked attempt; reload and announce once.
+                if (_view is { Submitted: true })
+                {
+                    return;
+                }
+
                 await ReloadLockedAsync(attemptId);
                 break;
             default:
@@ -284,7 +299,8 @@ public sealed partial class Sitting : IDisposable
         await Task.Yield();
         try
         {
-            return await ExamSitting.SaveAnswerAsync(attemptId, number, option, _disposed.Token);
+            // Not the dispose token: save-as-you-go mustn't drop a chosen answer when the user navigates away.
+            return await ExamSitting.SaveAnswerAsync(attemptId, number, option, CancellationToken.None);
         }
         catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
         {
@@ -364,7 +380,14 @@ public sealed partial class Sitting : IDisposable
         _preparing = true;
         try
         {
-            await _saveTail;
+            // A save started while waiting extends the tail, so wait until it stops moving.
+            Task tail;
+            do
+            {
+                tail = _saveTail;
+                await tail;
+            }
+            while (tail != _saveTail);
         }
         finally
         {
