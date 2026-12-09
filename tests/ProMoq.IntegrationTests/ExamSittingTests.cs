@@ -1,3 +1,4 @@
+using System.Net;
 using FluentAssertions;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -371,14 +372,16 @@ public class ExamSittingTests(PostgresAppFactory factory)
         (await sitting.SaveAnswerAsync(attemptId, 1, 1, CancellationToken.None)).Should().Be(SaveAnswerOutcome.Saved);
         foreach (var page in pages)
         {
-            // The sitting page may not exist on this branch yet (404); it must still never call a provider.
+            // Every page, including the sitting page itself, renders without calling a provider.
             var response = await client.GetAsync(page);
-            ((int)response.StatusCode).Should().BeLessThan(500, page);
+            response.StatusCode.Should().Be(HttpStatusCode.OK, page);
         }
 
         (await sitting.SubmitAsync(attemptId, CancellationToken.None)).Should().Be(new AttemptScore(1, 2));
         (await sitting.GetAsync(attemptId, CancellationToken.None))!.Submitted.Should().BeTrue();
-        ((int)(await client.GetAsync($"/mocks/{mockId}")).StatusCode).Should().BeLessThan(500);
+        var submitted = await client.GetAsync($"/mocks/{mockId}");
+        submitted.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await submitted.Content.ReadAsStringAsync()).Should().Contain("1 / 2");
 
         generator.VerifyNoOtherCalls();
         embedder.VerifyNoOtherCalls();
