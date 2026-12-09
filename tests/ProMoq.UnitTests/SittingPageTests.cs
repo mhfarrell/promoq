@@ -108,6 +108,44 @@ public sealed class SittingPageTests : BunitContext
     }
 
     [Fact]
+    public void S4_1_2_PendingSaveReverts()
+    {
+        Started(View(1, null, null));
+        var pending = new TaskCompletionSource<SaveAnswerOutcome>();
+        _sitting.Setup(s => s.SaveAnswerAsync(_attemptId, 1, 3, It.IsAny<CancellationToken>())).Returns(pending.Task);
+        var cut = RenderPage();
+
+        Radios(cut)[3].Change(true);
+
+        // The choice shows while the save is in flight, so a revert is a real change the browser must apply.
+        cut.WaitForAssertion(() => Checked(cut).Should().Be(3));
+        Click(cut, "next");
+        cut.InvokeAsync(() => pending.SetResult(SaveAnswerOutcome.InvalidOption));
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=save-error]").TextContent
+            .Should().Be($"Question 1: {ExamMessages.SaveFailed}"));
+        Click(cut, "previous");
+        Checked(cut).Should().Be(1);
+    }
+
+    [Fact]
+    public void S4_1_3_SelectClosesConfirm()
+    {
+        Started(View(null, null, null));
+        Saves(SaveAnswerOutcome.Saved);
+        var cut = RenderPage();
+        Click(cut, "submit");
+        cut.Find("[data-testid=confirm-text]").TextContent.Should().Be(ExamMessages.UnansweredConfirm(3));
+
+        Radios(cut)[0].Change(true);
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=confirm]").Should().BeEmpty());
+        Click(cut, "submit");
+        cut.WaitForAssertion(() =>
+            cut.Find("[data-testid=confirm-text]").TextContent.Should().Be(ExamMessages.UnansweredConfirm(2)));
+    }
+
+    [Fact]
     public void S4_1_2_SaveThrowsReverts()
     {
         Started(View(null, null, null));
@@ -151,10 +189,13 @@ public sealed class SittingPageTests : BunitContext
 
         cut.Find("[data-testid=confirm-text]").TextContent.Should().Be(ExamMessages.UnansweredConfirm(2));
         cut.FindAll("[data-testid=submit]").Should().BeEmpty();
+        JSInterop.VerifyFocusAsyncInvoke(1);
         _sitting.Verify(s => s.SubmitAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
 
         Click(cut, "cancel-submit");
 
+        // Focus goes back to Submit, not lost to <body> with the vanished Cancel button.
+        JSInterop.VerifyFocusAsyncInvoke(2);
         cut.FindAll("[data-testid=confirm]").Should().BeEmpty();
         cut.FindAll("[data-testid=submit]").Should().ContainSingle();
         Radios(cut).Should().HaveCount(4);
