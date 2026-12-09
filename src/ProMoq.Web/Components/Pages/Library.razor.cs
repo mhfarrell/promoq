@@ -11,6 +11,9 @@ public sealed partial class Library : IDisposable
     private const string UploadFailedMessage = "Couldn't upload this file. Try again.";
     private const string LoadFailedMessage = "Couldn't load your documents. Try again in a moment.";
 
+    // U+00A0, written as a number so it stays visible in the source.
+    private const char NoBreakSpace = (char)0xA0;
+
     private static readonly long MaxMegabytes = UploadLimits.MaxBytes / (1024 * 1024);
 
     private readonly CancellationTokenSource _disposed = new();
@@ -21,6 +24,7 @@ public sealed partial class Library : IDisposable
     private string? _loadError;
     private string? _batchError;
     private string? _announcement;
+    private bool _announceWithSuffix;
     private bool _uploading;
     private bool _rendered;
     private Task? _polling;
@@ -46,7 +50,9 @@ public sealed partial class Library : IDisposable
 
     private async Task OnFilesChosenAsync(InputFileChangeEventArgs e)
     {
+        // Cleared first so a rejected selection never shows next to the previous batch's results.
         _batchError = null;
+        _uploads.Clear();
         if (e.FileCount > UploadLimits.MaxFilesPerBatch)
         {
             _batchError = $"Choose up to {UploadLimits.MaxFilesPerBatch} files at a time. Nothing was uploaded.";
@@ -64,7 +70,6 @@ public sealed partial class Library : IDisposable
             return;
         }
 
-        _uploads.Clear();
         _uploads.AddRange(files.Select(f => new UploadRow(f.Name, "Waiting to upload")));
         _uploading = true;
         try
@@ -90,8 +95,7 @@ public sealed partial class Library : IDisposable
         // Rejections are announced with their reasons, since the per-file rows aren't a live region.
         var rejected = _uploads.Where(u => !u.Accepted).Select(u => $"{u.FileName}: {u.Message}.");
         var summary = $"Upload finished: {_uploads.Count(u => u.Accepted)} of {_uploads.Count} files accepted.";
-        _announcement = string.Join(" ", rejected.Prepend(summary));
-        await LoadAsync();
+        await LoadAsync(string.Join(" ", rejected.Prepend(summary)));
     }
 
     /// <returns>The user-facing outcome for one file. Never throws, so one bad file can't stop the batch.</returns>
@@ -122,17 +126,19 @@ public sealed partial class Library : IDisposable
 
     private async Task RetryLoadAsync() => await LoadAsync();
 
-    private async Task LoadAsync()
+    /// <param name="batchSummary">The finished batch's summary, announced ahead of any status changes this load finds.</param>
+    private async Task LoadAsync(string? batchSummary = null)
     {
         if (!await TryEnterAsync())
         {
             return;
         }
 
+        string? changes = null;
         try
         {
             var latest = await DocumentLibrary.ListAsync(_disposed.Token);
-            Announce(_documents, latest);
+            changes = StatusChanges(_documents, latest);
             _documents = latest;
             _loadError = null;
         }
@@ -149,6 +155,14 @@ public sealed partial class Library : IDisposable
         finally
         {
             _loadGate.Release();
+        }
+
+        // One write per load, so status changes found after a batch join its summary instead of replacing it
+        // before it renders (and the summary is still announced when the list fails to load).
+        var text = string.Join(" ", new[] { batchSummary, changes }.Where(t => !string.IsNullOrEmpty(t)));
+        if (text.Length > 0)
+        {
+            Announce(text);
         }
 
         EnsurePolling();
@@ -215,11 +229,21 @@ public sealed partial class Library : IDisposable
         }
     }
 
-    private void Announce(IReadOnlyList<DocumentSummary>? before, IReadOnlyList<DocumentSummary> after)
+    /// <summary>Sets the live region's text so that it is always read out, even when it repeats the last message.</summary>
+    private void Announce(string text)
+    {
+        // A live region only speaks when its DOM text changes, so every other message gets a trailing no-break
+        // space, which screen readers don't read.
+        _announceWithSuffix = !_announceWithSuffix;
+        _announcement = _announceWithSuffix ? text + NoBreakSpace : text;
+    }
+
+    /// <returns>The finished documents whose status changed, as one message, or null when there are none.</returns>
+    private static string? StatusChanges(IReadOnlyList<DocumentSummary>? before, IReadOnlyList<DocumentSummary> after)
     {
         if (before is null)
         {
-            return;
+            return null;
         }
 
         var previous = before.ToDictionary(d => d.Id, d => d.Status);
@@ -227,10 +251,7 @@ public sealed partial class Library : IDisposable
             .Where(d => previous.TryGetValue(d.Id, out var old) && old != d.Status && !IsActive(d))
             .Select(d => $"{d.Name}: {StatusText(d)}.")
             .ToList();
-        if (changes.Count > 0)
-        {
-            _announcement = string.Join(" ", changes);
-        }
+        return changes.Count > 0 ? string.Join(" ", changes) : null;
     }
 
     private static bool IsActive(DocumentSummary doc) =>

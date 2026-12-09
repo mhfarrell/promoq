@@ -56,6 +56,12 @@ public sealed partial class Source : IDisposable
         }
         catch (Exception ex)
         {
+            if (loading.IsCancellationRequested || !ReferenceEquals(loading, _loading))
+            {
+                // A superseded load failing late (a wrapped cancellation, say) must not replace the newer result.
+                return;
+            }
+
             Logger.LogError(ex, "Loading source passage {PassageId} failed", id);
             _state = LoadState.Error;
         }
