@@ -66,6 +66,26 @@ public class AiProviderStartupTests(PostgresAppFactory factory)
     }
 
     [Fact]
+    public void Given_Voyage_with_a_key_when_the_app_starts_then_it_runs_with_Voyage_and_never_logs_the_key()
+    {
+        var logs = new CapturingLoggerProvider();
+        using var app = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Embedding:Provider", "Voyage");
+            builder.UseSetting("Embedding:ApiKey", _voyageKey);
+            builder.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(logs));
+        });
+
+        _ = app.Server;
+
+        app.Services.CreateScope().ServiceProvider.GetRequiredService<IEmbeddingProvider>()
+            .Should().BeOfType<VoyageEmbeddingProvider>();
+        logs.Entries.Should().ContainSingle(e => e.StartsWith(AiServiceCollectionExtensions.LogCategory, StringComparison.Ordinal))
+            .Which.Should().Contain("embeddings Voyage");
+        string.Join(Environment.NewLine, logs.Entries).Should().NotContain(_voyageKey);
+    }
+
+    [Fact]
     public void S1_1_1_AC3_Given_Fake_providers_when_the_app_starts_then_it_logs_them_and_never_the_keys()
     {
         var logs = new CapturingLoggerProvider();

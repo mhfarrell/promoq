@@ -1,9 +1,16 @@
 namespace ProMoq.Web.Ai;
 
-/// <summary>Voyage AI settings, bound from the <c>Embedding</c> section (<c>Embedding__Provider</c>, ...).</summary>
+/// <summary>
+/// Voyage AI settings, bound from the <c>Embedding</c> section (<c>Embedding__Provider</c>, ...). Request and rate
+/// limits default to Voyage's published figures for <c>voyage-4</c> at usage tier 1
+/// (https://docs.voyageai.com/reference/embeddings-api, https://docs.voyageai.com/docs/rate-limits, Dec 2026).
+/// </summary>
 public class EmbeddingOptions
 {
     public const string SectionName = "Embedding";
+
+    /// <summary>Voyage's cap on texts per request.</summary>
+    public const int VoyageMaxTextsPerRequest = 1_000;
 
     /// <summary><c>Fake</c> or <c>Voyage</c>.</summary>
     public string Provider { get; set; } = "Fake";
@@ -12,6 +19,24 @@ public class EmbeddingOptions
 
     public string Model { get; set; } = "voyage-4";
 
-    /// <summary>Must equal <see cref="Data.PassageModel.EmbeddingDimensions"/>.</summary>
+    /// <summary>Must equal <see cref="Data.PassageModel.EmbeddingDimensions"/>. Sent as <c>output_dimension</c>.</summary>
     public int Dimensions { get; set; } = Data.PassageModel.EmbeddingDimensions;
+
+    /// <summary>
+    /// Texts per request. Voyage allows 1,000; fewer keeps each response small (1,024 floats per text) and a failed
+    /// request cheap to repeat.
+    /// </summary>
+    public int MaxTextsPerRequest { get; set; } = 100;
+
+    /// <summary>Estimated tokens per request. Voyage allows 320K for voyage-4 (120K for voyage-4-large).</summary>
+    public int MaxTokensPerRequest { get; set; } = 320_000;
+
+    /// <summary>Requests per minute this app may send (tier 1: 2,000).</summary>
+    public int RequestsPerMinute { get; set; } = 2_000;
+
+    /// <summary>Estimated tokens per minute this app may send (voyage-4, tier 1: 8M).</summary>
+    public int TokensPerMinute { get; set; } = 8_000_000;
+
+    /// <summary>How long one HTTP request may take.</summary>
+    public int RequestTimeoutSeconds { get; set; } = 120;
 }

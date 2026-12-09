@@ -48,13 +48,11 @@ public class AiProviderRegistrationTests
     }
 
     [Fact]
-    public void S1_2_1_Config_Given_Voyage_then_getting_the_embedder_fails_rather_than_returning_a_fake_one()
+    public void Given_Voyage_then_the_Voyage_client_is_registered_and_the_generator_is_unaffected()
     {
         using var provider = Build(new() { ["Embedding:Provider"] = "Voyage", ["Embedding:ApiKey"] = Guid.NewGuid().ToString("N") });
 
-        var act = () => provider.GetRequiredService<IEmbeddingProvider>();
-
-        act.Should().Throw<AiConfigurationException>().Which.Message.Should().NotContain("Voyage");
+        provider.GetRequiredService<IEmbeddingProvider>().Should().BeOfType<VoyageEmbeddingProvider>();
         provider.GetRequiredService<IQuestionGenerator>().Should().BeOfType<FakeQuestionGenerator>();
     }
 

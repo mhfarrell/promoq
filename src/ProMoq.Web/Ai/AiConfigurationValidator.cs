@@ -28,7 +28,12 @@ public static class AiConfigurationValidator
 
         CheckProvider(errors, embedding.Provider, embedding.ApiKey,
             providerVariable: "EMBEDDING_PROVIDER", keyVariable: "VOYAGE_API_KEY",
-            realProvider: AiProviderNames.Voyage, arrivesIn: "E2 (study material)");
+            realProvider: AiProviderNames.Voyage, arrivesIn: null);
+
+        if (AiProviderNames.Is(embedding.Provider, AiProviderNames.Voyage))
+        {
+            CheckVoyageLimits(errors, embedding);
+        }
 
         if (embedding.Dimensions != modelEmbeddingDimensions)
         {
@@ -41,9 +46,24 @@ public static class AiConfigurationValidator
         return errors;
     }
 
+    private static void CheckVoyageLimits(List<string> errors, EmbeddingOptions embedding)
+    {
+        if (embedding.MaxTextsPerRequest is < 1 or > EmbeddingOptions.VoyageMaxTextsPerRequest)
+        {
+            errors.Add($"Embedding:MaxTextsPerRequest must be between 1 and {EmbeddingOptions.VoyageMaxTextsPerRequest} (Voyage's limit).");
+        }
+
+        if (embedding.MaxTokensPerRequest < 1 || embedding.RequestsPerMinute < 1 || embedding.TokensPerMinute < 1
+            || embedding.RequestTimeoutSeconds < 1)
+        {
+            errors.Add("Embedding:MaxTokensPerRequest, RequestsPerMinute, TokensPerMinute and RequestTimeoutSeconds must be at least 1.");
+        }
+    }
+
+    /// <param name="arrivesIn">The epic that brings the real client, or null when it exists.</param>
     private static void CheckProvider(
         List<string> errors, string? provider, string? apiKey,
-        string providerVariable, string keyVariable, string realProvider, string arrivesIn)
+        string providerVariable, string keyVariable, string realProvider, string? arrivesIn)
     {
         if (AiProviderNames.Is(provider, AiProviderNames.Fake))
         {
@@ -64,6 +84,11 @@ public static class AiConfigurationValidator
                 $"{providerVariable} is {realProvider} but {keyVariable} is empty. " +
                 $"Set {keyVariable} in .env, or set {providerVariable}={AiProviderNames.Fake}.");
             return;
+        }
+
+        if (arrivesIn is null)
+        {
+            return; // Implemented, with a key.
         }
 
         // Never fall back to Fake silently: a real provider that was asked for must be the one that runs.

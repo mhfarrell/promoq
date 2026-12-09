@@ -1,0 +1,398 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using FluentAssertions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Moq;
+using Moq.Protected;
+using ProMoq.Web.Ai;
+
+namespace ProMoq.UnitTests;
+
+[Trait("Story", "S2.2.2")]
+public class VoyageEmbeddingProviderTests
+{
+    private const int Dimensions = 4;
+
+    // Generated at run time so no key-like literal sits in the source.
+    private readonly string _apiKey = Guid.NewGuid().ToString("N");
+    private readonly List<Captured> _requests = [];
+    private readonly InstantTimeProvider _time = new();
+    private readonly Mock<HttpMessageHandler> _handler = new();
+
+    [Fact]
+    public async Task Sends_model_input_type_document_and_output_dimension_with_the_key_as_bearer()
+    {
+        RespondWith(EmbeddingsFor);
+        var provider = Create();
+
+        await provider.EmbedAsync(["alpha", "beta"], EmbeddingInputType.Document, CancellationToken.None);
+
+        var request = _requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Post);
+        request.Uri.Should().Be(new Uri("https://api.voyageai.com/v1/embeddings"));
+        request.Authorization.Should().Be("Bearer " + _apiKey);
+        var body = JsonNode.Parse(request.Body)!;
+        body["input"]!.AsArray().Select(n => n!.GetValue<string>()).Should().Equal("alpha", "beta");
+        body["model"]!.GetValue<string>().Should().Be("voyage-4");
+        body["input_type"]!.GetValue<string>().Should().Be("document");
+        body["output_dimension"]!.GetValue<int>().Should().Be(Dimensions);
+    }
+
+    [Fact]
+    public async Task Queries_are_sent_with_input_type_query()
+    {
+        RespondWith(EmbeddingsFor);
+
+        await Create().EmbedAsync(["where is the femur?"], EmbeddingInputType.Query, CancellationToken.None);
+
+        JsonNode.Parse(_requests.Single().Body)!["input_type"]!.GetValue<string>().Should().Be("query");
+    }
+
+    [Fact]
+    public async Task Vectors_come_back_in_input_order_even_when_the_response_is_shuffled()
+    {
+        RespondWith(body => EmbeddingsFor(body, reverse: true));
+
+        var vectors = await Create().EmbedAsync(Texts(5), EmbeddingInputType.Document, CancellationToken.None);
+
+        vectors.Select(v => v[0]).Should().Equal(0f, 1f, 2f, 3f, 4f);
+    }
+
+    [Fact]
+    public async Task Large_inputs_are_split_within_the_texts_per_request_limit()
+    {
+        RespondWith(EmbeddingsFor);
+
+        var vectors = await Create(o => o.MaxTextsPerRequest = 100)
+            .EmbedAsync(Texts(250), EmbeddingInputType.Document, CancellationToken.None);
+
+        _requests.Select(r => InputCount(r.Body)).Should().Equal(100, 100, 50);
+        vectors.Select(v => v[0]).Should().Equal(Enumerable.Range(0, 250).Select(i => (float)i));
+    }
+
+    [Fact]
+    public async Task Large_inputs_are_split_within_the_tokens_per_request_limit()
+    {
+        RespondWith(EmbeddingsFor);
+        var text = new string('x', 2_985); // Estimated at 1,011 tokens.
+        VoyageEmbeddingProvider.EstimateTokens(text).Should().Be(1_011);
+
+        await Create(o => o.MaxTokensPerRequest = 4_100)
+            .EmbedAsync(Enumerable.Repeat(text, 10).ToArray(), EmbeddingInputType.Document, CancellationToken.None);
+
+        _requests.Select(r => InputCount(r.Body)).Should().Equal(4, 4, 2);
+    }
+
+    [Fact]
+    public void The_defaults_stay_within_Voyage_published_request_limits()
+    {
+        var options = new EmbeddingOptions();
+
+        options.MaxTextsPerRequest.Should().BeInRange(1, 1_000);
+        options.MaxTokensPerRequest.Should().BeLessThanOrEqualTo(320_000);
+        options.RequestsPerMinute.Should().Be(2_000);
+        options.TokensPerMinute.Should().Be(8_000_000);
+    }
+
+    [Fact]
+    public async Task A_rate_limited_request_waits_for_Retry_After_then_succeeds()
+    {
+        RespondWith(
+            _ => Status(HttpStatusCode.TooManyRequests, retryAfterSeconds: 7),
+            EmbeddingsFor);
+
+        var vectors = await Create().EmbedAsync(Texts(2), EmbeddingInputType.Document, CancellationToken.None);
+
+        vectors.Should().HaveCount(2);
+        _requests.Should().HaveCount(2);
+        _time.Delays.Should().Equal(TimeSpan.FromSeconds(7));
+    }
+
+    [Fact]
+    public async Task A_Retry_After_date_is_honoured_and_a_huge_one_is_capped()
+    {
+        RespondWith(
+            _ => Status(HttpStatusCode.TooManyRequests, retryAfterDate: _time.GetUtcNow().AddSeconds(30)),
+            _ => Status(HttpStatusCode.TooManyRequests, retryAfterSeconds: 3_600),
+            EmbeddingsFor);
+
+        await Create().EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
+
+        _time.Delays.Should().Equal(TimeSpan.FromSeconds(30), VoyageEmbeddingProvider.MaxRetryDelay);
+    }
+
+    [Fact]
+    public async Task Without_Retry_After_the_wait_doubles()
+    {
+        RespondWith(
+            _ => Status(HttpStatusCode.TooManyRequests),
+            _ => Status(HttpStatusCode.ServiceUnavailable),
+            _ => Status(HttpStatusCode.TooManyRequests),
+            EmbeddingsFor);
+
+        await Create().EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
+
+        _time.Delays.Should().Equal(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8));
+    }
+
+    [Fact]
+    public async Task Rate_limiting_that_never_ends_fails_after_the_last_attempt()
+    {
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests));
+
+        var act = () => Create().EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
+
+        (await act.Should().ThrowAsync<EmbeddingProviderException>()).Which.Message.Should().Contain("429");
+        _requests.Should().HaveCount(VoyageEmbeddingProvider.MaxAttempts);
+    }
+
+    [Fact]
+    public async Task A_client_error_fails_at_once_and_never_reveals_the_key()
+    {
+        RespondWith(_ => Status(HttpStatusCode.Unauthorized, body: $"{{\"detail\":\"Provided API key {_apiKey} is invalid.\"}}"));
+
+        var act = () => Create().EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
+
+        var thrown = (await act.Should().ThrowAsync<EmbeddingProviderException>()).Which;
+        thrown.Message.Should().Contain("401").And.Contain("[redacted]").And.NotContain(_apiKey);
+        _requests.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{\"data\":null}")]
+    [InlineData("{\"data\":[{\"embedding\":[1,2,3,4],\"index\":0}]}")]
+    [InlineData("{\"data\":[{\"embedding\":[1,2,3,4],\"index\":0},{\"embedding\":[1,2,3,4],\"index\":0}]}")]
+    [InlineData("{\"data\":[{\"embedding\":[1,2,3],\"index\":0},{\"embedding\":[1,2,3],\"index\":1}]}")]
+    [InlineData("{\"data\":[{\"embedding\":[1,2,3,4],\"index\":0},{\"embedding\":[1,2,3,4],\"index\":7}]}")]
+    public async Task A_malformed_response_fails(string json)
+    {
+        RespondWith(_ => Json(json));
+
+        var act = () => Create().EmbedAsync(Texts(2), EmbeddingInputType.Document, CancellationToken.None);
+
+        await act.Should().ThrowAsync<EmbeddingProviderException>();
+    }
+
+    [Fact]
+    public async Task Requests_are_paced_to_the_requests_per_minute_limit()
+    {
+        RespondWith(EmbeddingsFor);
+
+        await Create(o => { o.RequestsPerMinute = 2; o.MaxTextsPerRequest = 1; })
+            .EmbedAsync(Texts(3), EmbeddingInputType.Document, CancellationToken.None);
+
+        _requests.Should().HaveCount(3);
+        _time.Delays.Should().Equal(new[] { TimeSpan.FromMinutes(1) }, "the third request waits for the first to leave the minute");
+    }
+
+    [Fact]
+    public async Task Requests_are_paced_to_the_tokens_per_minute_limit()
+    {
+        RespondWith(EmbeddingsFor);
+        var text = new string('x', 2_985); // Estimated at 1,011 tokens.
+
+        await Create(o => o.TokensPerMinute = 2_500)
+            .EmbedAsync(Enumerable.Repeat(text, 3).ToArray(), EmbeddingInputType.Document, CancellationToken.None);
+
+        _requests.Select(r => InputCount(r.Body)).Should().Equal(2, 1);
+        _time.Delays.Should().Equal(TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task Empty_input_sends_nothing()
+    {
+        var vectors = await Create().EmbedAsync([], EmbeddingInputType.Document, CancellationToken.None);
+
+        vectors.Should().BeEmpty();
+        _requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_key_never_reaches_the_logs_even_at_trace_level()
+    {
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, retryAfterSeconds: 0), EmbeddingsFor);
+        var logs = new ConcurrentQueue<string>();
+        var services = new ServiceCollection()
+            .AddLogging(b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(new CollectingLoggerProvider(logs)))
+            .AddSingleton<TimeProvider>(_time)
+            .AddAiProviders(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Embedding:Provider"] = "Voyage",
+                ["Embedding:ApiKey"] = _apiKey,
+                ["Embedding:Dimensions"] = Dimensions.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            }).Build());
+        services.AddHttpClient<VoyageEmbeddingProvider>().ConfigurePrimaryHttpMessageHandler(() => _handler.Object);
+        await using var provider = services.BuildServiceProvider();
+
+        await provider.GetRequiredService<IEmbeddingProvider>().EmbedAsync(["text"], EmbeddingInputType.Document, CancellationToken.None);
+
+        _requests.Should().HaveCount(2);
+        _requests.Should().OnlyContain(r => r.Authorization == "Bearer " + _apiKey, "the key is sent");
+        logs.Should().NotBeEmpty().And.Contain(l => l.Contains("429", StringComparison.Ordinal));
+        string.Join(Environment.NewLine, logs).Should().NotContain(_apiKey);
+    }
+
+    private VoyageEmbeddingProvider Create(Action<EmbeddingOptions>? configure = null)
+    {
+        var options = new EmbeddingOptions { Provider = "Voyage", ApiKey = _apiKey, Dimensions = Dimensions };
+        configure?.Invoke(options);
+        var wrapped = Options.Create(options);
+        var http = new HttpClient(_handler.Object) { BaseAddress = new Uri(VoyageEmbeddingProvider.BaseAddress) };
+        return new VoyageEmbeddingProvider(
+            http, wrapped, new VoyageRequestPacer(wrapped, _time), _time, NullLogger<VoyageEmbeddingProvider>.Instance);
+    }
+
+    /// <summary>Answers call n with responders[n], repeating the last one; records every request.</summary>
+    private void RespondWith(params Func<string, HttpResponseMessage>[] responders)
+    {
+        _handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Returns(async (HttpRequestMessage request, CancellationToken cancellationToken) =>
+            {
+                var body = await request.Content!.ReadAsStringAsync(cancellationToken);
+                int call;
+                lock (_requests)
+                {
+                    _requests.Add(new Captured(request.Method, request.RequestUri!, request.Headers.Authorization?.ToString(), body));
+                    call = _requests.Count;
+                }
+
+                return responders[Math.Min(call, responders.Length) - 1](body);
+            });
+    }
+
+    /// <summary>A valid answer: vector i of the request is filled with the number in text i ("text-7" gives 7s).</summary>
+    private static HttpResponseMessage EmbeddingsFor(string requestBody) => EmbeddingsFor(requestBody, reverse: false);
+
+    private static HttpResponseMessage EmbeddingsFor(string requestBody, bool reverse)
+    {
+        var inputs = JsonNode.Parse(requestBody)!["input"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+        var data = inputs.Select((text, index) =>
+        {
+            var value = float.TryParse(text.Split('-').Last(), out var parsed) ? parsed : 0.5f;
+            return new { @object = "embedding", embedding = Enumerable.Repeat(value, Dimensions).ToArray(), index };
+        }).ToList();
+        if (reverse)
+        {
+            data.Reverse();
+        }
+
+        return Json(JsonSerializer.Serialize(new { @object = "list", data, model = "voyage-4", usage = new { total_tokens = 10 } }));
+    }
+
+    private static HttpResponseMessage Json(string json) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    private static HttpResponseMessage Status(
+        HttpStatusCode status, int? retryAfterSeconds = null, DateTimeOffset? retryAfterDate = null, string body = "{}")
+    {
+        var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        if (retryAfterSeconds is not null)
+        {
+            response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(retryAfterSeconds.Value));
+        }
+        else if (retryAfterDate is not null)
+        {
+            response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(retryAfterDate.Value);
+        }
+
+        return response;
+    }
+
+    private static string[] Texts(int count) => Enumerable.Range(0, count).Select(i => $"text-{i}").ToArray();
+
+    private static int InputCount(string body) => JsonNode.Parse(body)!["input"]!.AsArray().Count;
+
+    private sealed record Captured(HttpMethod Method, Uri Uri, string? Authorization, string Body);
+
+    private sealed class CollectingLoggerProvider(ConcurrentQueue<string> entries) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new Collector(categoryName, entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Collector(string category, ConcurrentQueue<string> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                var values = state is IEnumerable<KeyValuePair<string, object?>> pairs
+                    ? string.Join(" ", pairs.Select(p => $"{p.Key}={p.Value}"))
+                    : string.Empty;
+                entries.Enqueue($"{category} | {formatter(state, exception)} | {values} | {exception}");
+            }
+        }
+    }
+}
+
+/// <summary>
+/// A clock that never sleeps: each timer fires at once and moves the clock forward by its due time, recording it.
+/// Lets tests check waits (Retry-After, backoff, pacing) without real delays.
+/// </summary>
+public sealed class InstantTimeProvider : TimeProvider
+{
+    private readonly object _lock = new();
+    private readonly List<TimeSpan> _delays = [];
+    private DateTimeOffset _now = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+
+    public IReadOnlyList<TimeSpan> Delays
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _delays.ToArray();
+            }
+        }
+    }
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        lock (_lock)
+        {
+            return _now;
+        }
+    }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        if (dueTime == Timeout.InfiniteTimeSpan)
+        {
+            return new NoTimer();
+        }
+
+        lock (_lock)
+        {
+            _delays.Add(dueTime);
+            _now += dueTime;
+        }
+
+        ThreadPool.QueueUserWorkItem(_ => callback(state));
+        return new NoTimer();
+    }
+
+    private sealed class NoTimer : ITimer
+    {
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}
