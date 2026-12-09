@@ -12,7 +12,7 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 - `main`: stable, **Matt only**. Claude Code never commits, pushes or merges to `main`.
 - `dev`: the integration branch. Claude Code never pushes to it directly; changes arrive by PR.
 - Work on a feature branch from `dev` (`git switch dev && git pull && git switch -c <type>/<short-name>`), push it, and open the PR with `gh pr create --base dev`.
-- Other Claude sessions can share this working tree and switch its branch mid-run: check `git branch --show-current` before editing, and run a long multi-agent job in its own `git worktree`.
+- Other Claude sessions can share this working tree and switch its branch mid-run: check `git branch --show-current` before editing, and run a long multi-agent job in its own `git worktree`. Create those worktrees yourself (`git worktree add -b <branch> .claude/worktrees/<name> <sha>`) and pass the path in the brief: the Agent tool's `isolation: "worktree"` bases them on a stale commit here. Have each agent confirm its HEAD first, and never `git add -A` at the root (`.claude/worktrees/` is untracked).
 - Claude Code may merge a PR into `dev` once a fresh review has passed: it approved with no findings, or its fixes had their one re-check (see the review-cycle cap below) and no critical, high or behaviour-changing medium finding is left unfixed. Fixes for the re-check's other findings may merge without another review; flagging them to Matt is informational, not a wait. Matt merges `dev` into `main`.
 
 ### Guards are a soft gate, not a hard one
@@ -51,7 +51,7 @@ Matt's decision (8 Dec 2026): for a small project, client-side guards plus GitHu
 | AI providers | Claude (generation, validation) and Voyage AI (embeddings) | behind `IQuestionGenerator` and `IEmbeddingProvider`; `Fake` implementations for tests and keyless runs; no AI calls after a mock is generated |
 | AI evaluation | Real-provider suite, run on demand (not in CI) | retrieval, accuracy, citation validity, ambiguity, prompt injection; results to `docs/evidence/` |
 | End-to-end tests | Playwright for .NET on NUnit, with FluentAssertions | main user journeys only; NUnit because Playwright ships first-party NUnit fixtures; Playwright's own `Expect(...)` for page state (it auto-waits), FluentAssertions for everything else |
-| Delivery | Docker + Compose (how it runs), GitHub Actions | `deploy/docker/Dockerfile`, `compose.yaml`; CI: build, test, lint, secret scan, image build; deploy must stay zero-cost |
+| Delivery | Docker + Compose (how it runs), GitHub Actions | `deploy/docker/Dockerfile`, `compose.yaml`; CI today runs only `secret-scan`, `hook-tests` and `deploy-config`; there is **no .NET build or test job yet** (target: build, test, lint, image build), so prove Linux-specific behaviour in `mcr.microsoft.com/dotnet/sdk:10.0`; deploy must stay zero-cost |
 | Kubernetes | Skeleton only in `deploy/k8s/` | validated in CI (kustomize + kubeconform), never deployed; always pass `--context kind-promoq`, never the default kube context |
 
 Disclosed non-Claude tools: Voyage AI (embedding model used by the app at runtime, not for building it). Add any others here as they're used.
@@ -67,7 +67,7 @@ Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Loca
 - `.githooks/`: git hooks (pre-commit secret scan)
 
 ## Shell and naming (every agent)
-- Windows with Git Bash. In a worktree-isolated run, send one simple command per call from the worktree root: no `cd … &&` chains, heredocs piped into interpreters, or scripts with computed paths, which the isolation check refuses. Create and change files with Write/Edit. Prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`, because Git Bash rewrites the colon path.
+- Windows with Git Bash. In a worktree-isolated run, send one simple command per call from the worktree root: no `cd … &&` chains, heredocs piped into interpreters, or scripts with computed paths, which the isolation check refuses. Create and change files with Write/Edit. Prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`, because Git Bash rewrites the colon path. Pass file paths to native programs (`dotnet run -- <path>`, test probes) as `C:/…`, never `/c/…`, which they read as `C:\c\…`.
 - The secret scan blocks any token of 32+ characters with upper case, lower case and a digit whose character variety (Shannon entropy) is high. `S1_1_2_AC3_…` test names qualify, so keep them short and plain. If one is blocked, drop words or reuse letters already in the name (each new distinct character raises the score) rather than bypass the scan. Never put password- or key-like literals in tests.
 
 ## Agent team (`.claude/agents/`)
@@ -81,7 +81,7 @@ Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Loca
 | `researcher` | docs, library and licence lookups (read-only) | sonnet |
 | `senior-contrarian` | challenging plans and review findings (read-only) | opus xhigh |
 
-Delegate by area; keep briefs short and ask for short reports. Never route work to non-Claude models.
+Delegate by area; keep briefs short and ask for short reports. Never route work to non-Claude models. Split build work so one agent handles one feature (roughly 50 tool calls or fewer): every call re-reads the whole context, so one long agent costs far more than two short ones (E2's single backend agent used 161 calls and 28M input tokens, about half the session).
 
 ## Reviews (`.claude/skills/`)
 **Independent review rule:** work is never validated in the context window that produced it.
