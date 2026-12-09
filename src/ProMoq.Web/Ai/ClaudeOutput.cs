@@ -37,22 +37,31 @@ public static class ClaudeOutput
         ["type"] = "object",
         ["properties"] = new JsonObject
         {
-            ["stem"] = new JsonObject { ["type"] = "string", ["description"] = "The question." },
+            ["stem"] = new JsonObject
+            {
+                ["type"] = "string",
+                ["description"] = $"The question, at most {ClaudePrompts.MaxStemLength} characters.",
+            },
             ["options"] = new JsonObject
             {
                 ["type"] = "object",
+                ["description"] = $"Four different options, each at most {ClaudePrompts.MaxOptionLength} characters.",
                 ["properties"] = new JsonObject
                 {
-                    ["A"] = new JsonObject { ["type"] = "string" },
-                    ["B"] = new JsonObject { ["type"] = "string" },
-                    ["C"] = new JsonObject { ["type"] = "string" },
-                    ["D"] = new JsonObject { ["type"] = "string" },
+                    ["A"] = Option(),
+                    ["B"] = Option(),
+                    ["C"] = Option(),
+                    ["D"] = Option(),
                 },
                 ["required"] = new JsonArray("A", "B", "C", "D"),
                 ["additionalProperties"] = false,
             },
             ["correct_option"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("A", "B", "C", "D") },
-            ["explanation"] = new JsonObject { ["type"] = "string", ["description"] = "Why the correct option is right." },
+            ["explanation"] = new JsonObject
+            {
+                ["type"] = "string",
+                ["description"] = $"Why the correct option is right, at most {ClaudePrompts.MaxExplanationLength} characters.",
+            },
             ["cited_passage_ids"] = new JsonObject
             {
                 ["type"] = "array",
@@ -231,6 +240,13 @@ public static class ClaudeOutput
 
     private static QuestionGenerationException Invalid(string problem) =>
         new($"Claude's output can't be used: {problem}.");
+
+    // Lengths go in the description: structured outputs reject or drop maxLength, so the API can't enforce them.
+    private static JsonObject Option() => new()
+    {
+        ["type"] = "string",
+        ["description"] = $"At most {ClaudePrompts.MaxOptionLength} characters.",
+    };
 
     private static Dictionary<string, JsonElement> Schema(JsonObject schema) =>
         schema.ToDictionary(p => p.Key, p => JsonSerializer.SerializeToElement(p.Value));
