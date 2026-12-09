@@ -68,7 +68,7 @@ Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Open
 
 ## Shell and naming (every agent)
 - Windows with Git Bash. In a worktree-isolated run, send one simple command per call from the worktree root: no `cd … &&` chains, heredocs piped into interpreters, or scripts with computed paths, which the isolation check refuses. Create and change files with Write/Edit. Prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`, because Git Bash rewrites the colon path.
-- The secret scan blocks any token of 32+ characters with upper case, lower case and a digit whose character variety (Shannon entropy) is high. `S1_1_2_AC3_…` test names qualify, so keep them short and plain. If one is blocked, swap rarer letters (q, j, k, w, z) or drop words rather than bypass the scan. Never put password- or key-like literals in tests.
+- The secret scan blocks any token of 32+ characters with upper case, lower case and a digit whose character variety (Shannon entropy) is high. `S1_1_2_AC3_…` test names qualify, so keep them short and plain. If one is blocked, drop words or reuse letters already in the name (each new distinct character raises the score) rather than bypass the scan. Never put password- or key-like literals in tests.
 
 ## Agent team (`.claude/agents/`)
 | Agent | Use for | Model |
