@@ -1,0 +1,25 @@
+﻿@page "/Error"
+@using System.Diagnostics
+
+@* Shown when a page request fails outside the error boundary. Fixed copy only; the details are in the log. *@
+<PageTitle>Error · ProMoq</PageTitle>
+
+<h1 class="mb-4">Something went wrong</h1>
+
+<p>We couldn't load this page. Please try again in a moment.</p>
+
+@if (ShowRequestId)
+{
+    <p class="mt-4">If it keeps happening, quote this reference: <code class="break-all">@RequestId</code></p>
+}
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

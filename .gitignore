@@ -23,3 +23,6 @@ node_modules/
 dist/
 bin/
 obj/
+
+# Tailwind output (built from src/ProMoq.Web/Styles/app.css)
+src/ProMoq.Web/wwwroot/css/app.css

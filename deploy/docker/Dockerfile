@@ -4,8 +4,11 @@
 # 1. Tailwind CSS
 FROM node:22-alpine AS css
 WORKDIR /src
+# The CLI resolves `@import "tailwindcss/..."` from the project's node_modules, so install the pinned packages first
+COPY src/ProMoq.Web/package.json src/ProMoq.Web/package-lock.json ./src/ProMoq.Web/
+RUN cd ./src/ProMoq.Web && npm ci --no-audit --no-fund
 COPY src/ProMoq.Web/ ./src/ProMoq.Web/
-RUN npx --yes @tailwindcss/cli@4.3.5 -i ./src/ProMoq.Web/Styles/app.css -o ./src/ProMoq.Web/wwwroot/css/app.css --minify
+RUN cd ./src/ProMoq.Web && npx --no-install @tailwindcss/cli -i ./Styles/app.css -o ./wwwroot/css/app.css --minify
 
 # 2. Restore and publish (restore is cached until project files change)
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build

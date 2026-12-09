@@ -1,0 +1,125 @@
+using FluentAssertions;
+using ProMoq.Web.Ai;
+using ProMoq.Web.Data;
+
+namespace ProMoq.UnitTests;
+
+public class AiConfigurationValidatorTests
+{
+    // Generated at run time so no key-like literal sits in the source.
+    private static readonly string SampleKey = Guid.NewGuid().ToString("N");
+
+    private static IReadOnlyList<string> Errors(LlmOptions? llm = null, EmbeddingOptions? embedding = null) =>
+        AiConfigurationValidator.FindErrors(llm ?? new LlmOptions(), embedding ?? new EmbeddingOptions(), PassageModel.EmbeddingDimensions);
+
+    [Fact]
+    public void Given_the_defaults_then_the_configuration_is_valid()
+    {
+        Errors().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Given_Fake_providers_with_keys_set_then_the_configuration_is_valid()
+    {
+        Errors(new LlmOptions { ApiKey = SampleKey }, new EmbeddingOptions { ApiKey = SampleKey }).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void S1_2_1_AC3_Given_Anthropic_with_an_empty_key_then_the_error_names_the_llm_key_variable(string? key)
+    {
+        Errors(new LlmOptions { Provider = "Anthropic", ApiKey = key })
+            .Should().ContainSingle().Which.Should().Contain("LLM_API_KEY").And.Contain("empty");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void S1_2_1_AC3_Given_Voyage_with_an_empty_key_then_the_error_names_the_voyage_key_variable(string? key)
+    {
+        Errors(embedding: new EmbeddingOptions { Provider = "Voyage", ApiKey = key })
+            .Should().ContainSingle().Which.Should().Contain("VOYAGE_API_KEY").And.Contain("empty");
+    }
+
+    [Fact]
+    public void S1_2_1_AC3_Given_both_keys_missing_then_both_variables_are_named()
+    {
+        var errors = Errors(new LlmOptions { Provider = "anthropic" }, new EmbeddingOptions { Provider = "VOYAGE" });
+
+        errors.Should().HaveCount(2);
+        string.Join(" ", errors).Should().Contain("LLM_API_KEY").And.Contain("VOYAGE_API_KEY");
+    }
+
+    [Theory]
+    [InlineData(512)]
+    [InlineData(1536)]
+    [InlineData(0)]
+    public void S1_2_1_AC4_Given_dimensions_differ_from_the_model_then_the_error_names_both_values(int configured)
+    {
+        Errors(embedding: new EmbeddingOptions { Dimensions = configured })
+            .Should().ContainSingle().Which.Should()
+            .Contain($"EMBEDDING_DIMENSIONS is {configured}")
+            .And.Contain(configured.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .And.Contain(PassageModel.EmbeddingDimensions.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("OpenAI", null)]
+    [InlineData("", null)]
+    [InlineData(null, "Cohere")]
+    [InlineData(null, "Anthropic")]
+    public void S1_2_1_Config_Given_an_unknown_provider_then_it_is_an_error(string? llmProvider, string? embeddingProvider)
+    {
+        var llm = new LlmOptions();
+        var embedding = new EmbeddingOptions();
+        var variable = "EMBEDDING_PROVIDER";
+        if (llmProvider is not null)
+        {
+            llm.Provider = llmProvider;
+            variable = "LLM_PROVIDER";
+        }
+
+        if (embeddingProvider is not null)
+        {
+            embedding.Provider = embeddingProvider;
+        }
+
+        Errors(llm, embedding).Should().ContainSingle().Which.Should().Contain(variable).And.Contain("not a known provider");
+    }
+
+    [Fact]
+    public void S1_2_1_Config_Unknown_provider_error_never_echoes_the_configured_value()
+    {
+        var pasted = "pasted-into-the-wrong-variable-" + new string('x', 12);
+        var llm = new LlmOptions { Provider = pasted };
+
+        Errors(llm, new EmbeddingOptions()).Should().ContainSingle().Which.Should().NotContain(pasted);
+    }
+
+    [Fact]
+    public void S1_2_1_Config_Given_Anthropic_with_a_key_then_it_fails_as_not_available_yet_and_never_echoes_the_key()
+    {
+        var error = Errors(new LlmOptions { Provider = "Anthropic", ApiKey = SampleKey }).Should().ContainSingle().Subject;
+
+        error.Should().Contain("LLM_PROVIDER").And.Contain("not available yet").And.NotContain(SampleKey);
+    }
+
+    [Fact]
+    public void S1_2_1_Config_Given_Voyage_with_a_key_then_it_fails_as_not_available_yet_and_never_echoes_the_key()
+    {
+        var error = Errors(embedding: new EmbeddingOptions { Provider = "Voyage", ApiKey = SampleKey }).Should().ContainSingle().Subject;
+
+        error.Should().Contain("EMBEDDING_PROVIDER").And.Contain("not available yet").And.NotContain(SampleKey);
+    }
+
+    [Fact]
+    public void The_exception_lists_every_error()
+    {
+        var exception = AiConfigurationException.FromErrors(["first problem", "second problem"]);
+
+        exception.Message.Should().Contain("first problem").And.Contain("second problem");
+    }
+}

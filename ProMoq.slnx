@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ProMoq.Web/ProMoq.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ProMoq.IntegrationTests/ProMoq.IntegrationTests.csproj" />
+    <Project Path="tests/ProMoq.UnitTests/ProMoq.UnitTests.csproj" />
+  </Folder>
+</Solution>

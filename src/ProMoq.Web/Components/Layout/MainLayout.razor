@@ -1,0 +1,22 @@
+@inherits LayoutComponentBase
+
+<div class="flex min-h-screen flex-col md:flex-row">
+    <header class="md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:self-start md:overflow-y-auto">
+        <a href="" class="block px-4 py-3 text-xl font-semibold">ProMoq</a>
+        <NavMenu />
+    </header>
+
+    <main class="min-w-0 flex-1 p-4 md:p-6">
+        <AppErrorBoundary @ref="_errorBoundary">
+            @Body
+        </AppErrorBoundary>
+    </main>
+</div>
+
+<FluentProviders />
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
