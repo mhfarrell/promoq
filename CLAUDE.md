@@ -12,6 +12,7 @@ Mock-exam engine: users upload their own study PDFs, pick an exam, and get gener
 - `main`: stable, **Matt only**. Claude Code never commits, pushes or merges to `main`.
 - `dev`: the integration branch. Claude Code never pushes to it directly; changes arrive by PR.
 - Work on a feature branch from `dev` (`git switch dev && git pull && git switch -c <type>/<short-name>`), push it, and open the PR with `gh pr create --base dev`.
+- Other Claude sessions can share this working tree and switch its branch mid-run: check `git branch --show-current` before editing, and run a long multi-agent job in its own `git worktree`.
 - Claude Code may merge a PR into `dev` once a fresh review has passed: it approved with no findings, or its fixes had their one re-check (see the review-cycle cap below) and no critical, high or behaviour-changing medium finding is left unfixed. Fixes for the re-check's other findings may merge without another review; flagging them to Matt is informational, not a wait. Matt merges `dev` into `main`.
 
 ### Guards are a soft gate, not a hard one
@@ -64,6 +65,10 @@ Decided: one web project, `src/ProMoq.Web`, with Blazor Interactive Server. Open
 - `.claude/`: project agents, skills, hooks (`settings.json` wires hooks)
 - `docs/spec/`: specs and plans; `docs/playbooks/`: reusable team workflows; `docs/evidence/`: interview evidence
 - `.githooks/`: git hooks (pre-commit secret scan)
+
+## Shell and naming (every agent)
+- Windows with Git Bash. In a worktree-isolated run, send one simple command per call from the worktree root: no `cd … &&` chains, heredocs piped into interpreters, or scripts with computed paths, which the isolation check refuses. Create and change files with Write/Edit. Prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`, because Git Bash rewrites the colon path.
+- The secret scan blocks any token of 32+ characters with upper case, lower case and a digit whose character variety (Shannon entropy) is high. `S1_1_2_AC3_…` test names qualify, so keep them short and plain. If one is blocked, drop words or reuse letters already in the name (each new distinct character raises the score) rather than bypass the scan. Never put password- or key-like literals in tests.
 
 ## Agent team (`.claude/agents/`)
 | Agent | Use for | Model |
