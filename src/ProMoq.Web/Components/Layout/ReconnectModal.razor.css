@@ -20,24 +20,25 @@
 }
 
 
+/* Colours are Fluent theme tokens (with light fallbacks), so the dialog follows light and dark themes.
+   The width caps at the viewport so it never scrolls sideways on a phone. */
 #components-reconnect-modal {
-    background-color: white;
-    width: 20rem;
+    background-color: var(--colorNeutralBackground1, white);
+    color: var(--colorNeutralForeground1, #242424);
+    width: min(20rem, calc(100vw - 2rem));
     margin: 20vh auto;
     padding: 2rem;
-    border: 0;
-    border-radius: 0.5rem;
-    box-shadow: 0 3px 6px 2px rgba(0, 0, 0, 0.3);
+    border: var(--strokeWidthThin, 1px) solid var(--colorNeutralStroke2, transparent);
+    border-radius: var(--borderRadiusXLarge, 0.5rem);
+    box-shadow: var(--shadow16, 0 3px 6px 2px rgba(0, 0, 0, 0.3));
     opacity: 0;
     transition: display 0.5s allow-discrete, overlay 0.5s allow-discrete;
     animation: components-reconnect-modal-fadeOutOpacity 0.5s both;
-    &[open]
-
-{
-    animation: components-reconnect-modal-slideUp 1.5s cubic-bezier(.05, .89, .25, 1.02) 0.3s, components-reconnect-modal-fadeInOpacity 0.5s ease-in-out 0.3s;
-    animation-fill-mode: both;
 }
 
+#components-reconnect-modal[open] {
+    animation: components-reconnect-modal-slideUp 1.5s cubic-bezier(.05, .89, .25, 1.02) 0.3s, components-reconnect-modal-fadeInOpacity 0.5s ease-in-out 0.3s;
+    animation-fill-mode: both;
 }
 
 #components-reconnect-modal::backdrop {
@@ -90,18 +91,25 @@
 
 #components-reconnect-modal button {
     border: 0;
-    background-color: #6b9ed2;
-    color: white;
-    padding: 4px 24px;
-    border-radius: 4px;
+    background-color: var(--colorBrandBackground, #0f6cbd);
+    color: var(--colorNeutralForegroundOnBrand, white);
+    font: inherit;
+    padding: 6px 24px;
+    border-radius: var(--borderRadiusMedium, 4px);
+    cursor: pointer;
 }
 
     #components-reconnect-modal button:hover {
-        background-color: #3b6ea2;
+        background-color: var(--colorBrandBackgroundHover, #115ea3);
     }
 
     #components-reconnect-modal button:active {
-        background-color: #6b9ed2;
+        background-color: var(--colorBrandBackgroundPressed, #0c3b5e);
+    }
+
+    #components-reconnect-modal button:focus-visible {
+        outline: 2px solid var(--colorStrokeFocus2, CanvasText);
+        outline-offset: 2px;
     }
 
 .components-rejoining-animation {
@@ -112,7 +120,7 @@
 
     .components-rejoining-animation div {
         position: absolute;
-        border: 3px solid #0087ff;
+        border: 3px solid var(--colorBrandStroke1, #0f6cbd);
         opacity: 1;
         border-radius: 50%;
         animation: components-rejoining-animation 1.5s cubic-bezier(0, 0.2, 0.8, 1) infinite;
@@ -153,5 +161,18 @@
         width: 80px;
         height: 80px;
         opacity: 0;
+    }
+}
+
+/* Last so it overrides the animation shorthands above. */
+@media (prefers-reduced-motion: reduce) {
+    #components-reconnect-modal[open] {
+        animation-duration: 0.01s;
+    }
+
+    /* No motion at all: the rings stay static. */
+    .components-rejoining-animation div {
+        animation: none;
+        opacity: 1;
     }
 }

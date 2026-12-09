@@ -5,8 +5,18 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source("../Components");
 
+/* FocusOnNavigate and PageHeader.FocusAsync move focus to the h1 so screen readers announce the page.
+   The h1 isn't interactive, and Chrome treats that programmatic focus as :focus-visible on first load,
+   so a ring would frame every page title: hide it. */
 h1:focus {
     outline: none;
+}
+
+/* One visible keyboard focus ring for every link (nav, brand, page links), in Fluent's focus colour.
+   Unlayered so Fluent's unlayered `a` rule can't hide it; CanvasText is the forced-colours fallback. */
+a:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2, CanvasText);
+    outline-offset: 2px;
 }
 
 /* Deliberately overrides the body lock in Fluent UI 5.1.0's "required" default-fuib.css
