@@ -4,6 +4,7 @@ using ProMoq.Web.Components;
 using ProMoq.Web.Data;
 using ProMoq.Web.Documents;
 using ProMoq.Web.Infrastructure;
+using ProMoq.Web.Retrieval;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,6 +16,7 @@ builder.Services.AddAppErrorHandling();
 builder.Services.AddAiProviders(builder.Configuration);
 builder.Services.AddAppDatabase();
 builder.Services.AddDocumentLibrary(builder.Configuration);
+builder.Services.AddRetrieval(builder.Configuration);
 builder.Services.AddAppHealthChecks();
 
 var app = builder.Build();

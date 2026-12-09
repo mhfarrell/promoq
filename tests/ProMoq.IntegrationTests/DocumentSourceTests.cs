@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pgvector;
 using ProMoq.Tests.Shared;
+using ProMoq.Web.Ai;
 using ProMoq.Web.Data;
 using ProMoq.Web.Documents;
 
@@ -60,7 +61,7 @@ public class DocumentSourceTests(PostgresAppFactory factory)
 
         await using var scope = Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var documents = await db.RetrievablePassages()
+        var documents = await db.RetrievablePassages(AiProviderNames.Fake)
             .Where(p => seeded.Contains(p.DocumentId))
             .Select(p => p.DocumentId).Distinct().ToListAsync();
 
@@ -83,6 +84,7 @@ public class DocumentSourceTests(PostgresAppFactory factory)
             Position = 0,
             Text = "Seeded passage.",
             Embedding = new Vector(new float[PassageModel.EmbeddingDimensions]),
+            EmbeddingModel = AiProviderNames.Fake,
         });
 
         await using var scope = Services.CreateAsyncScope();
