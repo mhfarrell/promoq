@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -159,6 +160,37 @@ public class AttemptReviewTests(PostgresAppFactory factory)
         var source = (await Review.GetAsync(seeded.AttemptId, CancellationToken.None)).Review!.Questions.Single().Sources.Single();
 
         source.Should().Be(new ReviewSource(passages[0], false, name, 1, text), "stored text comes back as plain data, unchanged");
+    }
+
+    [Fact]
+    [Trait("Story", "S5.1.2 AC1")]
+    public async Task S5_1_2_Back_link_on_host()
+    {
+        var passages = await SeedDocumentAsync("Back.pdf", (4, "Back link passage."));
+        var attemptId = Guid.NewGuid();
+        using var client = factory.CreateClient();
+
+        var page = await (await client.GetAsync($"/sources/{passages[0]}?attempt={attemptId:D}&q=3")).Content.ReadAsStringAsync();
+
+        page.Should().Contain("Back link passage.");
+        var link = Regex.Match(page, """<a\b[^>]*\bdata-testid="back-to-question"[^>]*>""");
+        link.Success.Should().BeTrue("the review's query adds a link back to the question");
+        Regex.Match(link.Value, """\bhref="([^"]*)""").Groups[1].Value.Should().EndWith($"results/{attemptId:D}#question-3");
+    }
+
+    [Theory]
+    [Trait("Story", "S5.1.2 AC1")]
+    [InlineData("attempt=nope&q=3")]
+    [InlineData("attempt=7d6c2c1e-4f0a-4b8e-9a51-2f3b8d1c6e90&q=0")]
+    public async Task S5_1_2_Bad_query_no_link(string query)
+    {
+        var passages = await SeedDocumentAsync("NoBack.pdf", (2, "No back link passage."));
+        using var client = factory.CreateClient();
+
+        var page = await (await client.GetAsync($"/sources/{passages[0]}?{query}")).Content.ReadAsStringAsync();
+
+        page.Should().Contain("No back link passage.", "a bad query still renders the passage");
+        page.Should().NotContain("data-testid=\"back-to-question\"");
     }
 
     private static string StemOf(int number) => $"Review question {number}?";

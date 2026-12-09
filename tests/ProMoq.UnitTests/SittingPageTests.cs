@@ -106,6 +106,78 @@ public sealed class SittingPageTests : BunitContext
         Checked(cut).Should().BeNull();
     }
 
+    [Fact]
+    [Trait("Story", "S6.3.1 AC1")]
+    public void S631_SittingHeader()
+    {
+        Started(View(null, null, null));
+
+        var cut = RenderPage();
+
+        cut.FindAll("h1").Should().ContainSingle().Which.TextContent.Should().Be("Mock");
+        cut.Find("[data-testid=page-header] [data-testid=page-description]").TextContent.Should().NotBeEmpty();
+        Heading(cut).Should().Be("Question 1 of 3");
+    }
+
+    [Fact]
+    [Trait("Story", "S6.3.1")]
+    public void S631_NoHintWhenSubmitted()
+    {
+        Started(View(0, 1, null) with { Submitted = true, Score = new AttemptScore(1, 3) });
+
+        var cut = RenderPage();
+
+        cut.FindAll("[data-testid=page-description]").Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Story", "S6.3.1")]
+    public void S631_SubmitDescribed()
+    {
+        Started(View(null, null, null));
+
+        var cut = RenderPage();
+
+        cut.Find("[data-testid=submit]").GetAttribute("aria-describedby").Should().Be("submit-help");
+        cut.Find("#submit-help").TextContent.Should().Contain("can't change answers");
+    }
+
+    [Fact]
+    [Trait("Story", "S6.3.1")]
+    public void S631_AnsweredProgress()
+    {
+        Started(View(3, null, null));
+        Saves(SaveAnswerOutcome.Saved);
+        var cut = RenderPage();
+
+        Answered(cut).Should().Be("1 of 3 answered");
+        var bar = cut.Find("[data-testid=answered-bar]");
+        bar.GetAttribute("max").Should().Be("3");
+        bar.GetAttribute("value").Should().Be("1");
+        bar.GetAttribute("aria-labelledby").Should().Be(cut.Find("[data-testid=answered]").Id);
+
+        Click(cut, "next");
+        Radios(cut)[0].Change(true);
+
+        cut.WaitForAssertion(() => Answered(cut).Should().Be("2 of 3 answered"));
+        cut.Find("[data-testid=answered-bar]").GetAttribute("value").Should().Be("2");
+    }
+
+    [Fact]
+    [Trait("Story", "S6.3.1")]
+    public void S631_OptionLabelIsTarget()
+    {
+        Started(View(null, null, null));
+
+        var cut = RenderPage();
+
+        // Each radio sits inside its label, so the whole padded label is the tap target.
+        cut.FindAll("[data-testid=option]").Should().HaveCount(4)
+            .And.OnlyContain(o => o.TagName == "LABEL" && o.QuerySelector("input[type=radio]") != null);
+    }
+
+    private static string Answered(IRenderedComponent<Sitting> cut) => cut.Find("[data-testid=answered]").TextContent;
+
     [Theory]
     [InlineData(SaveAnswerOutcome.InvalidOption)]
     [InlineData(SaveAnswerOutcome.InvalidQuestion)]
