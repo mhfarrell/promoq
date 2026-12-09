@@ -9,7 +9,7 @@ namespace ProMoq.Web.Mocks;
 public static class MockMessages
 {
     public const string NonePassed =
-        "None of the generated questions passed the checks. Please try again, or add more material.";
+        "None of the generated questions passed the checks, or the checks couldn't run. Check the app logs, then try again, or add more material.";
 
     /// <summary>Nothing was generated at all: usually the question service (key, model or outage), not the material.</summary>
     public const string NoneGenerated =
@@ -23,7 +23,7 @@ public static class MockMessages
     public const string Unexpected = "Something went wrong while generating this mock. Please try again.";
 
     public const string NothingPossible =
-        "No questions are possible yet: upload a PDF and wait until it's Ready. If your documents are already Ready, they were processed with a different embedding model: upload them again, or reset with docker compose down -v.";
+        "No questions are possible yet: upload a PDF and wait until it's Ready. If your documents are already Ready, they were processed with a different embedding model: upload them again, or reset with docker compose down -v (this deletes all documents and mocks).";
 
     /// <summary>The reason a mock that finished normally records: null when anything passed.</summary>
     public static string? Finished(int passed, int generated) =>

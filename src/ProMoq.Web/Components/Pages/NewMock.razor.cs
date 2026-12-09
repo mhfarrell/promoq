@@ -72,7 +72,7 @@ public sealed partial class NewMock : IDisposable
 
     private string NotEnoughText => _possible switch
     {
-        0 or null => "You need at least one Ready document to generate a mock. Documents processed with a different embedding provider or model can't be used: upload them again, or reset with docker compose down -v.",
+        0 or null => "You need at least one Ready document to generate a mock. If your documents are already Ready, they were processed with a different embedding provider or model: upload them again, or reset with docker compose down -v (this deletes all documents and mocks).",
         var n => $"Only {n} {(n == 1 ? "question is" : "questions are")} possible from your material; a mock needs at least {IMockGenerator.MinQuestions}. Add more documents first.",
     };
 
@@ -255,6 +255,11 @@ public sealed partial class NewMock : IDisposable
                 // After a long run of failures, stop and let the user retry rather than polling for ever.
                 _progressStopped = _progressFailures >= MaxProgressFailures;
                 _progressError = _progressStopped ? ProgressStoppedMessage : ProgressFailedMessage;
+                if (_progressFailures == MaxProgressFailures)
+                {
+                    // Announce the stop once, on the transition, so screen-reader users know polling gave up.
+                    Announce(ProgressStoppedMessage);
+                }
             }
 
             return;
@@ -354,6 +359,8 @@ public sealed partial class NewMock : IDisposable
             return;
         }
 
+        // The Check again button disappears on this render; move focus to the heading so it isn't lost.
+        _focusHeading = true;
         _progressFailures = 0;
         _progressStopped = false;
         _progressError = ProgressFailedMessage;
