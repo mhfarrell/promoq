@@ -13,7 +13,7 @@ public static class MockMessages
 
     /// <summary>Nothing was generated at all: usually the question service (key, model or outage), not the material.</summary>
     public const string NoneGenerated =
-        "No questions could be generated. The question service may be unavailable or misconfigured: check the app's logs, then try again.";
+        "No questions could be generated: the question service or the passage search failed every time. Check the app logs and the Claude settings (LLM_API_KEY, LLM_MODEL, LLM_EFFORT), then try again.";
 
     public const string NoMaterial =
         "No usable passages were found. Check that your documents are Ready, then try again.";
