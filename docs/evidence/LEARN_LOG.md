@@ -100,3 +100,5 @@ Where the subagent input went:
 - **Low:** the 32-character rule counts the whole token. Fix: the rule now mentions joining characters.
 
 One bounded re-check of the fix commit follows.
+
+**Re-check (PR #14):** approve, with one low. The restore recipe fails with a pathspec error when the migration being undone is the first one and was never committed, because the snapshot is untracked. Fix: delete the snapshot too when it isn't in that commit. No further round, under the review-cycle cap.
