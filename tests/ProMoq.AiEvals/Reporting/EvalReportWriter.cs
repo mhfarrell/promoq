@@ -63,7 +63,7 @@ public static class EvalReportWriter
         foreach (var check in report.Checks)
         {
             md.AppendLine(inv,
-                $"| {check.Name} | {check.Passed} / {check.Total} | {check.Rate * 100:0}% | {check.Threshold * 100:0}% | {(check.MeetsThreshold ? "pass" : "FAIL")} | {check.Method} |");
+                $"| {check.Name} | {check.Passed} / {check.Total} | {check.Rate * 100:0}% | {check.Threshold * 100:0}% | {Result(check)} | {check.Method} |");
         }
 
         md.AppendLine();
@@ -125,6 +125,11 @@ public static class EvalReportWriter
     }
 
     private static string YesNo(bool value) => value ? "yes" : "no";
+
+    private static string Result(CheckResult check) =>
+        check.MeetsThreshold ? "pass"
+        : check.BelowMinSample ? string.Create(CultureInfo.InvariantCulture, $"FAIL (sample {check.Total}, below the minimum of {Math.Max(1, check.MinSample)})")
+        : "FAIL";
 }
 
 /// <summary>Makes untrusted text inert in Markdown and HTML.</summary>

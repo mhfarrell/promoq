@@ -15,6 +15,13 @@ public static class EvalSampleSizes
     public const int JudgedQuestions = 5;
 
     /// <summary>
+    /// Fewest judged questions the accuracy, citation and ambiguity checks need to pass at all: a mock is Ready with a
+    /// single passing question, and 1 of 1 must not read as 100%. Kept below <see cref="JudgedQuestions"/> so the
+    /// generator's yield isn't mixed up with accuracy.
+    /// </summary>
+    public const int MinJudged = 3;
+
+    /// <summary>
     /// Most uncited related passages (from the app's retriever, a database read only) shown to the judge per question
     /// for the wider ambiguity check.
     /// </summary>

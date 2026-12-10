@@ -5,7 +5,8 @@ namespace ProMoq.AiEvals;
 
 /// <summary>
 /// S6.2.4: the paid checks. Skipped unless <see cref="AiEvalGate"/> is open. All of them share one run (see
-/// <see cref="AiEvalFixture"/>), whose report is written to <c>docs/evidence/ai-evals/</c> before any assertion.
+/// <see cref="AiEvalFixture"/>), whose report is written to <c>docs/evidence/ai-evals/</c> before any assertion. A setup
+/// failure before the first provider call (Docker, host start or AI-config validation) writes no report.
 /// </summary>
 [Collection(AiEvalCollection.Name)]
 public sealed class AiEvalTests(AiEvalFixture fixture)

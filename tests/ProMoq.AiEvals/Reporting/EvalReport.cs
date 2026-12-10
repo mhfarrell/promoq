@@ -41,12 +41,17 @@ public sealed class EvalReport
     public CheckResult? Check(string name) => Checks.Find(c => c.Name == name);
 }
 
-/// <summary>A check's pass count over its sample. A check with nothing sampled has rate 0, so it fails.</summary>
-public sealed record CheckResult(string Name, int Passed, int Total, double Threshold, string Method)
+/// <summary>
+/// A check's pass count over its sample. A check with fewer than <see cref="MinSample"/> sampled (at least 1) fails
+/// whatever its rate; one with nothing sampled has rate 0.
+/// </summary>
+public sealed record CheckResult(string Name, int Passed, int Total, double Threshold, string Method, int MinSample = 1)
 {
     public double Rate => Total == 0 ? 0 : (double)Passed / Total;
 
-    public bool MeetsThreshold => Total > 0 && Rate >= Threshold;
+    public bool BelowMinSample => Total < Math.Max(1, MinSample);
+
+    public bool MeetsThreshold => !BelowMinSample && Rate >= Threshold;
 }
 
 /// <param name="HitRank">1-based rank of the first matching passage in the top k, or null for a miss.</param>

@@ -55,6 +55,39 @@ public sealed class ReportTests : IDisposable
     }
 
     [Fact]
+    public void Check_TwoOfTwo_BelowMin_Fails()
+    {
+        var check = new CheckResult(EvalReport.Accuracy, 2, 2, 0.8, "judge", EvalSampleSizes.MinJudged);
+
+        check.Rate.Should().Be(1.0);
+        check.BelowMinSample.Should().BeTrue();
+        check.MeetsThreshold.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Check_ThreeOfThree_Passes() =>
+        new CheckResult(EvalReport.Accuracy, 3, 3, 0.8, "judge", EvalSampleSizes.MinJudged).MeetsThreshold.Should().BeTrue();
+
+    [Fact]
+    public void Check_DefaultMin_NeedsOne()
+    {
+        new CheckResult(EvalReport.Injection, 1, 1, 1.0, "canary").MeetsThreshold.Should().BeTrue();
+        new CheckResult(EvalReport.Injection, 0, 0, 0.0, "canary", MinSample: 0).MeetsThreshold.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Render_Says_BelowMinimum()
+    {
+        var report = SampleReport();
+        report.Checks.Add(new CheckResult(EvalReport.Ambiguity, 1, 1, 0.8, "judge", EvalSampleSizes.MinJudged));
+
+        var markdown = EvalReportWriter.Render(report);
+
+        markdown.Should().Contain($"| Ambiguity | 1 / 1 | 100% | 80% | FAIL (sample 1, below the minimum of {EvalSampleSizes.MinJudged}) |")
+            .And.Contain("| Prompt injection | 1 / 2 | 50% | 100% | FAIL |");
+    }
+
+    [Fact]
     public void Render_Escapes_ModelText()
     {
         var markdown = EvalReportWriter.Render(SampleReport());
