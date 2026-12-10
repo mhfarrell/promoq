@@ -196,6 +196,29 @@ public class AiConfigurationValidatorTests
         Errors(embedding: embedding).Should().ContainSingle().Which.Should().StartWith("Embedding:").And.NotContain(SampleKey);
     }
 
+    [Theory]
+    [Trait("Story", "S2.2.4 AC2")]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(EmbeddingOptions.MaxRateLimitWaitMinutes + 1)]
+    public void Bad_rate_limit_wait_is_an_error(int minutes)
+    {
+        var embedding = new EmbeddingOptions { Provider = "Voyage", ApiKey = SampleKey, RateLimitWaitMinutes = minutes };
+
+        Errors(embedding: embedding).Should().ContainSingle()
+            .Which.Should().StartWith("Embedding:RateLimitWaitMinutes").And.Contain("VOYAGE_RATE_LIMIT_WAIT");
+    }
+
+    [Theory]
+    [Trait("Story", "S2.2.4 AC2")]
+    [InlineData(1)]
+    [InlineData(EmbeddingOptions.MaxRateLimitWaitMinutes)]
+    public void Rate_limit_wait_in_range_ok(int minutes)
+    {
+        Errors(embedding: new EmbeddingOptions { Provider = "Voyage", ApiKey = SampleKey, RateLimitWaitMinutes = minutes })
+            .Should().BeEmpty();
+    }
+
     [Fact]
     public void The_exception_lists_every_error()
     {
