@@ -1,5 +1,6 @@
 using Bunit;
 using FluentAssertions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Moq;
@@ -21,6 +22,7 @@ public sealed class SourcePageTests : BunitContext
         Services.AddLogging();
         Services.AddSingleton(_library.Object);
         JSInterop.Mode = JSRuntimeMode.Loose;
+        SetRendererInfo(new RendererInfo("Server", isInteractive: true));
     }
 
     [Fact]
@@ -148,6 +150,141 @@ public sealed class SourcePageTests : BunitContext
         cut.Find("h1").TextContent.Should().Be("two.pdf");
         cut.Find("mark").TextContent.Should().Be("Second.");
     }
+
+    [Fact]
+    public void BackLinkValid()
+    {
+        var attempt = Guid.NewGuid();
+        Returns(42, OneView(42));
+        At($"sources/42?attempt={attempt:D}&q=3");
+
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "42"));
+
+        var link = cut.Find("[data-testid=page-actions] [data-testid=back-to-question]");
+        link.GetAttribute("href").Should().Be($"results/{attempt:D}#question-3");
+        link.TextContent.Should().Be("Back to question 3");
+    }
+
+    [Fact]
+    public void BackLinkShownOnNotFound()
+    {
+        // The way back still works when the source itself has gone.
+        var attempt = Guid.NewGuid();
+        Returns(42, null);
+        At($"sources/42?attempt={attempt:D}&q=12");
+
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "42"));
+
+        cut.Find("[data-testid=not-found]");
+        cut.Find("[data-testid=back-to-question]").GetAttribute("href").Should().Be($"results/{attempt:D}#question-12");
+    }
+
+    [Theory]
+    [InlineData(null, "3")]
+    [InlineData("GOOD", null)]
+    [InlineData("not-a-guid", "3")]
+    [InlineData("00000000-0000-0000-0000-000000000000", "3")]
+    [InlineData("GOOD", "0")]
+    [InlineData("GOOD", "-1")]
+    [InlineData("GOOD", "+3")]
+    [InlineData("GOOD", " 3")]
+    [InlineData("GOOD", "3.0")]
+    [InlineData("GOOD", "1001")]
+    [InlineData("GOOD", "99999999999")]
+    public void BackLinkInvalidOmitted(string? attempt, string? question)
+    {
+        Returns(42, OneView(42));
+        var raw = attempt == "GOOD" ? Guid.NewGuid().ToString("D") : attempt;
+        At(Query(raw, question));
+
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "42"));
+
+        cut.Find("mark");
+        cut.FindAll("[data-testid=back-to-question]").Should().BeEmpty();
+        cut.FindAll("[data-testid=page-actions]").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)", "3")]
+    [InlineData("//evil.example", "3")]
+    [InlineData("https://evil.example/", "3")]
+    [InlineData("GOOD#x", "3")]
+    [InlineData("{GOOD}", "3")]
+    [InlineData("GOOD", "3#evil")]
+    [InlineData("GOOD", "3\"><script>")]
+    [InlineData("GOOD", "javascript:1")]
+    public void BackLinkMaliciousOmitted(string attempt, string question)
+    {
+        Returns(42, OneView(42));
+        var guid = Guid.NewGuid().ToString("D");
+        At(Query(attempt.Replace("GOOD", guid, StringComparison.Ordinal), question));
+
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "42"));
+
+        cut.Find("mark");
+        cut.FindAll("[data-testid=back-to-question]").Should().BeEmpty();
+        cut.FindAll("script").Should().BeEmpty();
+        cut.Markup.Should().NotContain("evil").And.NotContain("javascript");
+    }
+
+    [Fact]
+    public void RetryFocusesTitle()
+    {
+        var pending = new TaskCompletionSource<SourcePassageView?>();
+        _library.SetupSequence(l => l.GetSourceAsync(5, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel))
+            .Returns(pending.Task);
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "5"));
+        cut.Find("[data-testid=load-error]");
+
+        cut.Find("[data-testid=retry]").Click();
+
+        // Focus moves to the title while the retry loads: the button it came from has gone.
+        cut.Find("[data-testid=loading]");
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<ElementReference>()
+            .Which.Id.Should().Be(cut.Find("[data-testid=page-title]").GetAttribute("blazor:elementReference"));
+    }
+
+    [Fact]
+    public void SameIdKeepsView()
+    {
+        var pending = new TaskCompletionSource<SourcePassageView?>();
+        _library.SetupSequence(l => l.GetSourceAsync(1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OneView(1))
+            .Returns(pending.Task);
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "1"));
+
+        // A re-render with the same passage (a parent re-rendering, say) must not blank the page to reload it.
+        cut.Render(p => p.Add(s => s.PassageId, "1"));
+
+        cut.FindAll("[data-testid=loading]").Should().BeEmpty();
+        cut.Find("mark").TextContent.Should().Be("Cited 1.");
+    }
+
+    private void At(string relative)
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(navigation.BaseUri + relative);
+    }
+
+    private static string Query(string? attempt, string? question)
+    {
+        var parts = new List<string>();
+        if (attempt is not null)
+        {
+            parts.Add("attempt=" + Uri.EscapeDataString(attempt));
+        }
+
+        if (question is not null)
+        {
+            parts.Add("q=" + Uri.EscapeDataString(question));
+        }
+
+        return "sources/42?" + string.Join('&', parts);
+    }
+
+    private static SourcePassageView OneView(long id) =>
+        new(id, Guid.NewGuid(), "doc.pdf", 1, [new PagePassage(id, 0, $"Cited {id}.", true)]);
 
     private void Returns(long id, SourcePassageView? view) =>
         _library.Setup(l => l.GetSourceAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(view);

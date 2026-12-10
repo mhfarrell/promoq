@@ -22,6 +22,7 @@ services:
       Embedding__Dimensions: ${EMBEDDING_DIMENSIONS:-1024}
       Embedding__RequestsPerMinute: ${VOYAGE_REQUESTS_PER_MINUTE:-2000}
       Embedding__TokensPerMinute: ${VOYAGE_TOKENS_PER_MINUTE:-8000000}
+      Embedding__RateLimitWaitMinutes: ${VOYAGE_RATE_LIMIT_WAIT:-10}
     depends_on:
       db:
         condition: service_healthy

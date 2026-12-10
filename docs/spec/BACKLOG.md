@@ -58,6 +58,7 @@ New mock (N questions) ─► pick N random seed passages across all docs    │
 | `EMBEDDING_DIMENSIONS` | Vector size. Fixed by the database migration: the app refuses to start if this differs from the vector size declared in the EF model (and its migration) | `1024` |
 | `VOYAGE_REQUESTS_PER_MINUTE` | Voyage request pacing | `2000` |
 | `VOYAGE_TOKENS_PER_MINUTE` | Voyage token pacing | `8000000` |
+| `VOYAGE_RATE_LIMIT_WAIT` | Minutes to keep waiting while Voyage answers 429 with no request succeeding, before the document fails (1 to 1440; S2.2.4) | `10` |
 
 With both providers on `Fake`, the app runs end to end with no keys and no cost, which is what the tests and CI use.
 
@@ -128,9 +129,9 @@ As the system, I want every passage embedded and stored in pgvector, so retrieva
 
 **S2.2.4: Wait out embedding rate limits** *(added 9 Dec 2026, after a live run failed on a Voyage account with reduced limits)*
 As a student, I want a large upload to survive the embedding service's rate limits, so I don't lose a long upload to a temporary limit.
-- Given Voyage answers 429, when a batch is embedded, then processing waits (honouring `Retry-After`), slows its pacing for the rest of the document, and keeps the passages already embedded; the document stays *Processing*, and the 429 doesn't count as the one retry in S2.2.2.
-- Given 429s continue with no batch succeeding for the rate-limit window (`VOYAGE_RATE_LIMIT_WAIT`, default 10 minutes), when the window runs out, then the document is *Failed* with `DocumentMessages.RateLimited`, and no passages are left (as in S2.2.2).
-- Given the 429 says the Voyage account has no payment method, when the document fails, then the reason is `DocumentMessages.NoPaymentMethod`; Voyage's own text goes only to the logs.
+- Given Voyage answers 429, when a batch is embedded, then processing waits (honouring `Retry-After`), slows its pacing, and keeps the passages already embedded; the document stays *Processing*, and the 429 doesn't count as the one retry in S2.2.2. Limits Voyage states in the 429 hold until the app restarts; otherwise the pacing doubles back for each full minute with no 429, up to the configured limits.
+- Given 429s continue with no batch succeeding for the rate-limit window (`VOYAGE_RATE_LIMIT_WAIT`, default 10 minutes), when the window runs out, then the document is *Failed* with `DocumentMessages.RateLimited`, and no passages are left (as in S2.2.2). If any 429 in that streak said the account has no payment method, the reason is `DocumentMessages.NoPaymentMethodSlow` instead, which doesn't advise lowering the pacing (it's already within the stated limits).
+- Given a 429 that says the Voyage account has no payment method, and configured pacing above the limits it states, when a batch is embedded, then the document fails at once with `DocumentMessages.NoPaymentMethod`, no passages are left, the pacing is unchanged, and Voyage's own text goes only to the logs. *(Matt, 10 Dec 2026: fail fast rather than crawl for hours; PR #27 review.)*
 - Given a 429 wait, when the app is shutting down, then the wait ends at once (cancellation is honoured).
 
 **S2.2.3: View a source passage**
@@ -258,6 +259,10 @@ As a student, I want to jump from a question straight to the passages behind it,
 - **Prerender double load:** the results, review and source pages load twice on a full page load, and anything expanded collapses. Fix it app-wide if it matters.
 - **360px check:** a Playwright check at a 360px viewport on `/results` and `/results/{id}`, with a question open and a long unbroken document name.
 - **Back from a source:** returning from a source to the review loses your place. Add question anchors and a "Back to question n" link on the source page, built only from a parsed attempt Guid and question number, never from an unvalidated return-URL value.
+
+*Follow-ups deferred from the PR #27 review (S2.2.4, 10 Dec 2026; all low):*
+- **No resume for embedding:** a failure or a restart discards every passage an embedding run has saved, so a long upload starts again from page 1. Resuming from `PagesProcessed` is its own story.
+- **Stated limits are sticky:** limits stated in a 429 that doesn't mention a payment method become the pacer's ceiling until the app restarts, including the first RPM figure seen. Consider letting them expire after a long quiet period.
 
 ### Feature F6.1: Demo data
 

@@ -99,7 +99,7 @@ public sealed class MockStore(IDbContextFactory<AppDbContext> dbFactory, TimePro
                 cancellationToken);
     }
 
-    public async Task<MockProgress> FinishAsync(Guid mockId, CancellationToken cancellationToken)
+    public async Task<MockProgress> FinishAsync(Guid mockId, string noneGeneratedReason, CancellationToken cancellationToken)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
@@ -109,7 +109,7 @@ public sealed class MockStore(IDbContextFactory<AppDbContext> dbFactory, TimePro
             .Select(m => new { m.PassedCount, m.GeneratedCount })
             .SingleAsync(cancellationToken);
         var status = counts.PassedCount > 0 ? MockStatus.Ready : MockStatus.Failed;
-        var reason = MockMessages.Finished(counts.PassedCount, counts.GeneratedCount);
+        var reason = MockMessages.Finished(counts.PassedCount, counts.GeneratedCount, noneGeneratedReason);
         await db.Mocks
             .Where(m => m.Id == mockId && m.Status == MockStatus.Generating)
             .ExecuteUpdateAsync(

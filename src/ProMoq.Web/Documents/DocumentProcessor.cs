@@ -64,10 +64,16 @@ public sealed partial class DocumentProcessor(
             LogEmbeddingFailed(logger, ex.InnerException, id);
             await FailAsync(id, DocumentMessages.EmbeddingFailed);
         }
+        catch (EmbeddingRateLimitedException ex)
+        {
+            // S2.2.4: 429s outlasted the window, or Voyage said the account has no payment method (fail fast).
+            // Voyage's text is in the logged exception only.
+            LogRateLimited(logger, ex, id);
+            await FailAsync(id, ReasonFor(ex));
+        }
         catch (Exception ex)
         {
-            LogUnexpected(logger, ex, id);
-            await FailAsync(id, DocumentMessages.Unexpected);
+            LogUnexpected(logger, ex, id);            await FailAsync(id, DocumentMessages.Unexpected);
         }
         finally
         {
@@ -156,8 +162,9 @@ public sealed partial class DocumentProcessor(
                 EmbeddingChecks.EnsureValid(vectors, texts.Count, PassageModel.EmbeddingDimensions);
                 return vectors;
             }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            catch (Exception ex) when (ex is not EmbeddingRateLimitedException && !cancellationToken.IsCancellationRequested)
             {
+                // A rate limit that outlasted its window isn't retried (S2.2.4): the provider already waited it out.
                 // An HttpClient timeout is an OperationCanceledException too; it's a failure, not a shutdown.
                 if (attempt >= 2)
                 {
@@ -230,6 +237,18 @@ public sealed partial class DocumentProcessor(
         await transaction.CommitAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// S2.2.4: <see cref="DocumentMessages.NoPaymentMethod"/> when it failed fast (pacing above Voyage's reduced
+    /// limits), <see cref="DocumentMessages.NoPaymentMethodSlow"/> when the window ran out and a 429 in the streak
+    /// mentioned a payment method (the pacing is already low), otherwise <see cref="DocumentMessages.RateLimited"/>.
+    /// </summary>
+    private static string ReasonFor(EmbeddingRateLimitedException ex) => ex switch
+    {
+        { NoPaymentMethod: true, FailedFast: true } => DocumentMessages.NoPaymentMethod,
+        { NoPaymentMethod: true } => DocumentMessages.NoPaymentMethodSlow,
+        _ => DocumentMessages.RateLimited,
+    };
+
     private sealed record PassageDraft(int PageNumber, int Position, string Text);
 
     // Log document IDs only: never names or text, which are user content.
@@ -257,4 +276,8 @@ public sealed partial class DocumentProcessor(
 
     [LoggerMessage(EventId = 2007, Level = LogLevel.Warning, Message = "The temp file of document {DocumentId} couldn't be deleted; startup will remove it")]
     private static partial void LogTempFileNotDeleted(ILogger logger, Guid documentId);
+
+    // 2020, not the next free ID, so a concurrent change to this file can take 2008 onwards without a clash.
+    [LoggerMessage(EventId = 2020, Level = LogLevel.Error, Message = "Embedding document {DocumentId} hit a Voyage rate limit it couldn't wait out; its passages were removed")]
+    private static partial void LogRateLimited(ILogger logger, Exception exception, Guid documentId);
 }

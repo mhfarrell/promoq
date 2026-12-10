@@ -68,6 +68,11 @@ public static class AiConfigurationValidator
         {
             errors.Add("Embedding:RequestsPerMinute, TokensPerMinute and RequestTimeoutSeconds must be at least 1.");
         }
+
+        if (embedding.RateLimitWaitMinutes is < 1 or > EmbeddingOptions.MaxRateLimitWaitMinutes)
+        {
+            errors.Add($"Embedding:RateLimitWaitMinutes (VOYAGE_RATE_LIMIT_WAIT) must be between 1 and {EmbeddingOptions.MaxRateLimitWaitMinutes} minutes.");
+        }
     }
 
     // Configured values are never echoed: they may hold a key pasted into the wrong variable.

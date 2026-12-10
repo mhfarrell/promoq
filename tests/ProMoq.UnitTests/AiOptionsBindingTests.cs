@@ -22,6 +22,7 @@ public class AiOptionsBindingTests
                 ["Embedding:ApiKey"] = "voyage-key",
                 ["Embedding:Model"] = "voyage-test",
                 ["Embedding:Dimensions"] = "512",
+                ["Embedding:RateLimitWaitMinutes"] = "25",
             })
             .Build();
 
@@ -36,6 +37,7 @@ public class AiOptionsBindingTests
         embedding.ApiKey.Should().Be(configuration["Embedding:ApiKey"]);
         embedding.Model.Should().Be("voyage-test");
         embedding.Dimensions.Should().Be(512);
+        embedding.RateLimitWaitMinutes.Should().Be(25, "compose maps VOYAGE_RATE_LIMIT_WAIT to Embedding__RateLimitWaitMinutes");
     }
 
     [Fact]
