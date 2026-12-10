@@ -33,6 +33,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The licensed demo PDFs (S6.1.1), so a test can prove the app's extractor reads them. -->
+    <None Include="../../demo/*.pdf" Link="demo/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ProMoq.Web\ProMoq.Web.csproj" />
   </ItemGroup>
 
