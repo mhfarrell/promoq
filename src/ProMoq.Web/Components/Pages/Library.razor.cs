@@ -1,11 +1,16 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.FluentUI.AspNetCore.Components;
+using Microsoft.JSInterop;
 using ProMoq.Web.Data;
 using ProMoq.Web.Documents;
 
 namespace ProMoq.Web.Components.Pages;
 
-/// <summary>Library (S2.1.1): upload PDFs one at a time and list documents, refreshing while any is processing.</summary>
+/// <summary>
+/// Library (S2.1.1, S2.3.1): upload PDFs one at a time, list documents, refreshing while any is processing, and delete
+/// them after a confirm.
+/// </summary>
 public sealed partial class Library : IDisposable
 {
     private const string UploadFailedMessage = "Couldn't upload this file. Try again.";
@@ -29,6 +34,14 @@ public sealed partial class Library : IDisposable
     private bool _rendered;
     private Task? _polling;
 
+    private FluentDialog? _deleteDialog;
+    private ElementReference _documentsHeading;
+    private DocumentSummary? _pendingDelete;
+    private string? _deleteOutcome;
+    private bool _deleteOutcomeWithSuffix;
+    private bool _deleting;
+    private bool _focusHeading;
+
     [Inject] private IDocumentLibrary DocumentLibrary { get; set; } = default!;
 
     [Inject] private ILogger<Library> Logger { get; set; } = default!;
@@ -38,7 +51,7 @@ public sealed partial class Library : IDisposable
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
-    protected override void OnAfterRender(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
@@ -46,6 +59,107 @@ public sealed partial class Library : IDisposable
             _rendered = true;
             EnsurePolling();
         }
+
+        if (_focusHeading)
+        {
+            // After the render that removed the deleted row, so this lands after the dialog's own focus restore.
+            _focusHeading = false;
+            try
+            {
+                await _documentsHeading.FocusAsync();
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+                // Focus is a convenience; the page works without it.
+            }
+        }
+    }
+
+    private async Task AskDeleteAsync(DocumentSummary doc)
+    {
+        if (_deleting || _deleteDialog is null)
+        {
+            return;
+        }
+
+        _pendingDelete = doc;
+        await _deleteDialog.ShowAsync();
+    }
+
+    private async Task CancelDeleteAsync()
+    {
+        _pendingDelete = null;
+        if (_deleteDialog is not null)
+        {
+            await _deleteDialog.HideAsync();
+        }
+    }
+
+    /// <summary>Escape or a click outside closes the dialog without a choice: nothing is deleted.</summary>
+    private void OnDeleteDialogStateChange(DialogEventArgs e)
+    {
+        if (e.State == DialogState.Closed && !_deleting)
+        {
+            _pendingDelete = null;
+        }
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        // _deleting is set before the first await, so a second activation can't start another delete.
+        if (_deleting || _pendingDelete is not { } doc)
+        {
+            return;
+        }
+
+        _deleting = true;
+
+        // Before the first await: Blazor renders a handler only when it first yields, so a status set later wouldn't show
+        // while the delete runs. Set directly, not through AnnounceDelete: the outcome that follows always differs from it,
+        // and toggling the suffix here too would make each repeated outcome match the last one.
+        _deleteOutcome = $"Deleting {doc.Name}…";
+        DocumentDeleteResult result;
+        try
+        {
+            if (_deleteDialog is not null)
+            {
+                await _deleteDialog.HideAsync();
+            }
+
+            result = await DocumentLibrary.DeleteAsync(doc.Id, _disposed.Token);
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Deleting a document failed");
+            result = DocumentDeleteResult.Failed;
+        }
+        finally
+        {
+            _deleting = false;
+            _pendingDelete = null;
+        }
+
+        if (result == DocumentDeleteResult.Failed)
+        {
+            // The row stays, and the dialog has handed focus back to its Delete button.
+            AnnounceDelete(DocumentMessages.DeleteFailed);
+            return;
+        }
+
+        AnnounceDelete(result == DocumentDeleteResult.Deleted ? $"Deleted {doc.Name}." : DocumentMessages.AlreadyDeleted);
+
+        // Gone either way: drop the row now, so it doesn't linger if the reload fails.
+        _documents = _documents?.Where(d => d.Id != doc.Id).ToList();
+
+        // The status announcer may still hold an earlier message about this document (such as "a.pdf: Ready."),
+        // which a screen reader could read later. The delete outcome above replaces it.
+        _announcement = null;
+        _focusHeading = true;
+        await LoadAsync();
     }
 
     private async Task OnFilesChosenAsync(InputFileChangeEventArgs e)
@@ -230,12 +344,17 @@ public sealed partial class Library : IDisposable
     }
 
     /// <summary>Sets the live region's text so that it is always read out, even when it repeats the last message.</summary>
-    private void Announce(string text)
+    private void Announce(string text) => _announcement = Alternate(text, ref _announceWithSuffix);
+
+    /// <summary>The visible delete outcome, read out like <see cref="Announce"/> even when it repeats.</summary>
+    private void AnnounceDelete(string text) => _deleteOutcome = Alternate(text, ref _deleteOutcomeWithSuffix);
+
+    private static string Alternate(string text, ref bool withSuffix)
     {
         // A live region only speaks when its DOM text changes, so every other message gets a trailing no-break
         // space, which screen readers don't read.
-        _announceWithSuffix = !_announceWithSuffix;
-        _announcement = _announceWithSuffix ? text + NoBreakSpace : text;
+        withSuffix = !withSuffix;
+        return withSuffix ? text + NoBreakSpace : text;
     }
 
     /// <returns>The finished documents whose status changed, as one message, or null when there are none.</returns>

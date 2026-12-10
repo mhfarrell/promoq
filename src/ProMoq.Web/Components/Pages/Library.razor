@@ -6,7 +6,7 @@
 
 <PageTitle>Library · ProMoq</PageTitle>
 
-<h1 class="mb-4">Library</h1>
+<PageHeader Title="Library" Description="Upload your study PDFs and manage the documents mocks are built from." />
 
 <section aria-labelledby="upload-heading" class="mb-8">
     <h2 id="upload-heading" class="mb-2">Upload PDFs</h2>
@@ -44,7 +44,12 @@
 </section>
 
 <section aria-labelledby="documents-heading">
-    <h2 id="documents-heading" class="mb-2">Your documents</h2>
+    @* Focus moves here after a delete (the row and its button are gone). *@
+    <h2 id="documents-heading" tabindex="-1" @ref="_documentsHeading" class="mb-2">Your documents</h2>
+
+    @* Always rendered so a later outcome is announced; written through AnnounceDelete (see Announce). *@
+    <p role="status" aria-live="polite" aria-atomic="true" class="@(_deleteOutcome is null ? "m-0" : "mb-3 break-words")"
+       data-testid="delete-outcome">@_deleteOutcome</p>
 
     @if (_loadError is not null)
     {
@@ -79,6 +84,12 @@
                         <progress class="mt-2 w-full" max="@doc.PageCount" value="@doc.PagesProcessed"
                                   aria-label="@($"Processing {doc.Name}")"></progress>
                     }
+                    @* Not disabled while a delete runs: the dialog hands focus back to this button when it closes. *@
+                    <FluentButton Class="mt-2" Appearance="ButtonAppearance.Outline" OnClick="() => AskDeleteAsync(doc)"
+                                  data-testid="delete">
+                        @* The space is in the expression: Razor trims a literal one at the start of an element. *@
+                        Delete<span class="sr-only">@($" {doc.Name}")</span>
+                    </FluentButton>
                 </li>
             }
         </ul>
@@ -88,3 +99,27 @@
        through Announce in the code-behind so a repeated message still changes the DOM text. *@
     <p role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-testid="announcer">@_announcement</p>
 </section>
+
+@* S2.3.1. Declared here rather than through IDialogService, whose message boxes render their text as markup: the
+   document name is user content and must stay plain text. Cancel has autofocus, so Enter doesn't delete by accident. *@
+<FluentDialog @ref="_deleteDialog" Id="delete-dialog" OnStateChange="OnDeleteDialogStateChange"
+              aria-label="Delete document" data-testid="delete-dialog">
+    <FluentDialogBody>
+        <TitleTemplate>Delete document?</TitleTemplate>
+        <ChildContent>
+            @if (_pendingDelete is { } pending)
+            {
+                <p class="m-0 break-words font-semibold" data-testid="delete-name">@pending.Name</p>
+                <p class="mb-0 mt-2" data-testid="delete-text">
+                    @(IsActive(pending) ? DocumentMessages.DeleteConfirmProcessing : DocumentMessages.DeleteConfirm)
+                </p>
+            }
+        </ChildContent>
+        <ActionTemplate>
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="ConfirmDeleteAsync" Disabled="_deleting"
+                          data-testid="confirm-delete">Delete</FluentButton>
+            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="CancelDeleteAsync" Disabled="_deleting"
+                          autofocus data-testid="cancel-delete">Cancel</FluentButton>
+        </ActionTemplate>
+    </FluentDialogBody>
+</FluentDialog>

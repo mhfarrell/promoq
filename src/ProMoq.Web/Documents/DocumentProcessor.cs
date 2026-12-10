@@ -15,6 +15,10 @@ public sealed class EmbeddingFailedException(Exception innerException)
 /// extract, clean, chunk, embed, and save each batch's passages together with their vectors, so no passage is ever
 /// stored without one. Never holds more than one batch in memory. Any failure leaves the document Failed with a
 /// plain reason and none of its passages. The temp file is always deleted.
+/// <para>
+/// The document can be deleted at any point (S2.3.1). Its run is then cancelled, and every write checks that the row
+/// is still there, so a run that sees it gone stops quietly: no Failed status, and nothing left behind.
+/// </para>
 /// </summary>
 public sealed partial class DocumentProcessor(
     IDbContextFactory<AppDbContext> dbFactory,
@@ -34,12 +38,19 @@ public sealed partial class DocumentProcessor(
         var id = job.DocumentId;
         try
         {
-            await UpdateAsync(id, DocumentStatus.Processing, cancellationToken);
+            // A queued job whose document was deleted while it waited is skipped (S2.3.1).
+            if (!await UpdateAsync(id, DocumentStatus.Processing, cancellationToken))
+            {
+                LogDeleted(logger, id);
+                return;
+            }
+
             await ExtractAndEmbedAsync(job, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Shutting down. The document stays Processing; startup recovery marks it Failed and removes its passages.
+            // Shutting down: the document stays Processing, and startup recovery marks it Failed and removes its
+            // passages. Or the document was deleted (S2.3.1), and its passages went with it.
             LogInterrupted(logger, id);
             throw;
         }
@@ -62,7 +73,8 @@ public sealed partial class DocumentProcessor(
         }
         catch (Exception ex)
         {
-            LogUnexpected(logger, ex, id);            await FailAsync(id, DocumentMessages.Unexpected);
+            LogUnexpected(logger, ex, id);
+            await FailAsync(id, DocumentMessages.Unexpected);
         }
         finally
         {
@@ -87,8 +99,13 @@ public sealed partial class DocumentProcessor(
 
         await using (var db = await dbFactory.CreateDbContextAsync(cancellationToken))
         {
-            await db.Documents.Where(d => d.Id == id)
+            var found = await db.Documents.Where(d => d.Id == id)
                 .ExecuteUpdateAsync(s => s.SetProperty(d => d.PageCount, pdf.PageCount), cancellationToken);
+            if (found == 0)
+            {
+                LogDeleted(logger, id);
+                return;
+            }
         }
 
         var passageCount = 0;
@@ -110,7 +127,12 @@ public sealed partial class DocumentProcessor(
             var vectors = batch.Count == 0
                 ? []
                 : await EmbedWithRetryAsync(id, batch.ConvertAll(p => p.Text), cancellationToken);
-            await SaveBatchAsync(id, batch, vectors, pagesProcessed: last, cancellationToken);
+            if (!await SaveBatchAsync(id, batch, vectors, pagesProcessed: last, cancellationToken))
+            {
+                LogDeleted(logger, id);
+                return;
+            }
+
             passageCount += batch.Count;
         }
 
@@ -120,7 +142,12 @@ public sealed partial class DocumentProcessor(
             return;
         }
 
-        await UpdateAsync(id, DocumentStatus.Ready, cancellationToken);
+        if (!await UpdateAsync(id, DocumentStatus.Ready, cancellationToken))
+        {
+            LogDeleted(logger, id);
+            return;
+        }
+
         LogReady(logger, id, pdf.PageCount, passageCount);
     }
 
@@ -150,14 +177,24 @@ public sealed partial class DocumentProcessor(
         }
     }
 
-    /// <summary>The batch's passages, their vectors and the progress counter, in one SaveChanges (one transaction).</summary>
-    private async Task SaveBatchAsync(
+    /// <summary>The batch's passages, their vectors and the progress counter, in one transaction.</summary>
+    /// <returns>False, with nothing saved, if the document has been deleted (S2.3.1).</returns>
+    private async Task<bool> SaveBatchAsync(
         Guid id, List<PassageDraft> batch, IReadOnlyList<float[]> vectors, int pagesProcessed, CancellationToken cancellationToken)
     {
         // A fresh context per batch, so the change tracker never holds more than one batch of vectors.
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        var document = await db.Documents.SingleAsync(d => d.Id == id, cancellationToken);
-        document.PagesProcessed = pagesProcessed;
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Updating the row locks it until commit, so a delete either waits for this batch and then removes it with the
+        // rest (cascade), or has already happened and nothing matches here.
+        var found = await db.Documents.Where(d => d.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.PagesProcessed, pagesProcessed), cancellationToken);
+        if (found == 0)
+        {
+            return false;
+        }
+
         for (var i = 0; i < batch.Count; i++)
         {
             db.Passages.Add(new Passage
@@ -172,13 +209,16 @@ public sealed partial class DocumentProcessor(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
-    private async Task UpdateAsync(Guid id, DocumentStatus status, CancellationToken cancellationToken)
+    /// <returns>False if the document has been deleted (S2.3.1).</returns>
+    private async Task<bool> UpdateAsync(Guid id, DocumentStatus status, CancellationToken cancellationToken)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        await db.Documents.Where(d => d.Id == id)
-            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Status, status), cancellationToken);
+        return await db.Documents.Where(d => d.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Status, status), cancellationToken) > 0;
     }
 
     /// <summary>
@@ -189,12 +229,21 @@ public sealed partial class DocumentProcessor(
     {
         await using var db = await dbFactory.CreateDbContextAsync(CancellationToken.None);
         await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
-        await db.Passages.Where(p => p.DocumentId == id).ExecuteDeleteAsync(CancellationToken.None);
-        await db.Documents.Where(d => d.Id == id).ExecuteUpdateAsync(
+
+        // The document row first, then its passages: the same lock order as a delete (S2.3.1), which locks the row
+        // and then cascades to the passages, so the two can't deadlock. A deleted document matches nothing here.
+        var found = await db.Documents.Where(d => d.Id == id).ExecuteUpdateAsync(
             s => s.SetProperty(d => d.Status, DocumentStatus.Failed)
                 .SetProperty(d => d.FailureReason, reason)
                 .SetProperty(d => d.PageCount, d => pageCount ?? d.PageCount),
             CancellationToken.None);
+        if (found == 0)
+        {
+            LogDeleted(logger, id);
+            return;
+        }
+
+        await db.Passages.Where(p => p.DocumentId == id).ExecuteDeleteAsync(CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
     }
 
@@ -228,11 +277,14 @@ public sealed partial class DocumentProcessor(
     [LoggerMessage(EventId = 2005, Level = LogLevel.Error, Message = "Processing document {DocumentId} failed unexpectedly")]
     private static partial void LogUnexpected(ILogger logger, Exception exception, Guid documentId);
 
-    [LoggerMessage(EventId = 2006, Level = LogLevel.Warning, Message = "Processing document {DocumentId} was interrupted by shutdown")]
+    [LoggerMessage(EventId = 2006, Level = LogLevel.Warning, Message = "Processing document {DocumentId} was cancelled by shutdown or by deleting it")]
     private static partial void LogInterrupted(ILogger logger, Guid documentId);
 
     [LoggerMessage(EventId = 2007, Level = LogLevel.Warning, Message = "The temp file of document {DocumentId} couldn't be deleted; startup will remove it")]
     private static partial void LogTempFileNotDeleted(ILogger logger, Guid documentId);
+
+    [LoggerMessage(EventId = 2008, Level = LogLevel.Information, Message = "Document {DocumentId} was deleted; processing stopped without saving more")]
+    private static partial void LogDeleted(ILogger logger, Guid documentId);
 
     // 2020, not the next free ID, so a concurrent change to this file can take 2008 onwards without a clash.
     [LoggerMessage(EventId = 2020, Level = LogLevel.Error, Message = "Embedding document {DocumentId} hit a Voyage rate limit it couldn't wait out; its passages were removed")]

@@ -21,6 +21,26 @@ public interface IDocumentLibrary
 
     /// <summary>A passage with the other passages on its page, or null if it doesn't exist (S2.2.3).</summary>
     Task<SourcePassageView?> GetSourceAsync(long passageId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes a document and, by cascade, all its passages (S2.3.1, D4). A Pending or Processing document's run is
+    /// cancelled and its temp file removed. Mocks and attempts are kept; their missing sources show as removed. Never
+    /// throws for a missing document or a database failure: those are <see cref="DocumentDeleteResult.AlreadyDeleted"/>
+    /// and <see cref="DocumentDeleteResult.Failed"/>.
+    /// </summary>
+    Task<DocumentDeleteResult> DeleteAsync(Guid documentId, CancellationToken cancellationToken);
+}
+
+/// <summary>Outcome of <see cref="IDocumentLibrary.DeleteAsync"/>.</summary>
+public enum DocumentDeleteResult
+{
+    Deleted,
+
+    /// <summary>No such document: deleted earlier, in another tab, or never existed.</summary>
+    AlreadyDeleted,
+
+    /// <summary>The delete itself failed (for example the database was unavailable); nothing changed.</summary>
+    Failed,
 }
 
 /// <summary>Upload limits (Matt, 9 Dec 2026: raised from 20 MB / 300 pages so whole textbooks fit).</summary>
