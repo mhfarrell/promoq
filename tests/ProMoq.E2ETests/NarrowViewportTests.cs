@@ -7,6 +7,7 @@ namespace ProMoq.E2ETests;
 /// scrolls sideways. Each test first proves the long name (or the page's content) is showing, so the width check
 /// can't pass on an empty page.
 /// </summary>
+[Category("E2E")]
 public sealed class NarrowViewportTests : AppPageTest
 {
     // 150 characters with no break opportunity, built in code (a long literal could trip the secret scan).
@@ -56,6 +57,18 @@ public sealed class NarrowViewportTests : AppPageTest
         var sourceDoc = question.GetByTestId("source-doc").First;
         await Expect(sourceDoc).ToBeVisibleAsync();
         await Expect(sourceDoc).ToHaveTextAsync(LongName);
+        (await HorizontalOverflowAsync()).Should().BeLessThanOrEqualTo(0);
+    }
+
+    [Test]
+    public async Task S6_3_1_Source360()
+    {
+        await GotoInteractiveAsync($"results/{_attemptId:D}");
+        var question = Page.GetByTestId("review-question").First;
+        await question.Locator("summary").ClickAsync();
+        await question.GetByTestId("source").First.GetByRole(AriaRole.Link).ClickAsync();
+
+        await Expect(Page.GetByTestId("page-title")).ToHaveTextAsync(LongName);
         (await HorizontalOverflowAsync()).Should().BeLessThanOrEqualTo(0);
     }
 

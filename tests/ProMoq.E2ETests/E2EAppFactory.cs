@@ -52,7 +52,7 @@ public sealed class E2EAppFactory : WebApplicationFactory<Program>
         {
             Directory.Delete(UploadDirectory, recursive: true);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best effort: it's under the system temp directory.
         }

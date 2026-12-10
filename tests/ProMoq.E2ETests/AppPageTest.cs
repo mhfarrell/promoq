@@ -13,33 +13,44 @@ namespace ProMoq.E2ETests;
 /// <summary>
 /// A Playwright page test against the app hosted for this fixture only (its own database), so fixtures never share
 /// data and can run in any order. Navigation goes through <see cref="GotoInteractiveAsync"/>, which waits for the
-/// Blazor circuit: pages prerender, and a click or upload before the circuit is up would be lost.
+/// Blazor circuit to render Routes: pages prerender, and a click or upload before then would be lost.
 /// </summary>
 public abstract class AppPageTest : PageTest
 {
     private static readonly TimeSpan SeedTimeout = TimeSpan.FromSeconds(60);
 
-    // Counts render batches (binary frames invoking JS.RenderBatch) from the Blazor circuit's socket, after the circuit's
-    // own handler has applied them (setTimeout 0). Registered before any page script, so it wraps the WebSocket
-    // blazor.web.js opens.
+    // Marks the prerendered app header (rendered by Routes, through MainLayout) at the moment blazor.web.js opens the
+    // circuit's socket, before any render batch can arrive. Interactive Server doesn't reuse prerendered nodes: Routes'
+    // first interactive render replaces them. So once the header in the DOM is unmarked, Routes (not just HeadOutlet)
+    // is interactive and its elements carry their event handlers. Registered before any page script.
     private const string CircuitProbe = """
         (() => {
-          window.__promoqFrames = 0;
+          window.__promoqTagged = false;
           const Native = window.WebSocket;
           window.WebSocket = class extends Native {
             constructor(...args) {
               super(...args);
-              if (String(args[0]).includes('_blazor')) {
-                this.addEventListener('message', e => {
-                  if (e.data instanceof ArrayBuffer && new TextDecoder().decode(e.data).includes('JS.RenderBatch')) {
-                    setTimeout(() => { window.__promoqFrames++; }, 0);
-                  }
-                });
+              if (String(args[0]).includes('_blazor') && !window.__promoqTagged) {
+                const header = document.querySelector('[data-testid=app-header]');
+                if (header) {
+                  header.__promoqPrerendered = true;
+                  window.__promoqTagged = true;
+                }
               }
             }
           };
         })();
         """;
+
+    private const string RoutesInteractive = """
+        () => {
+          const header = document.querySelector('[data-testid=app-header]');
+          return window.__promoqTagged === true && !!header && header.__promoqPrerendered !== true;
+        }
+        """;
+
+    // Opt-in slow-machine check (Chromium only): E2E_CPU_THROTTLE=4 runs every page at a quarter of the CPU speed.
+    private static readonly string? CpuThrottle = Environment.GetEnvironmentVariable("E2E_CPU_THROTTLE");
 
     protected E2EAppFactory App { get; private set; } = default!;
 
@@ -61,18 +72,31 @@ public abstract class AppPageTest : PageTest
     }
 
     [SetUp]
-    public async Task AddCircuitProbeAsync() => await Context.AddInitScriptAsync(CircuitProbe);
+    public async Task AddCircuitProbeAsync()
+    {
+        await Context.AddInitScriptAsync(CircuitProbe);
+        if (!string.IsNullOrEmpty(CpuThrottle) && BrowserName == "chromium")
+        {
+            var cdp = await Context.NewCDPSessionAsync(Page);
+            await cdp.SendAsync(
+                "Emulation.setCPUThrottlingRate",
+                new Dictionary<string, object> { ["rate"] = double.Parse(CpuThrottle, CultureInfo.InvariantCulture) });
+        }
+    }
 
     public override BrowserNewContextOptions ContextOptions() => new() { BaseURL = App.BaseAddress.ToString() };
 
     /// <summary>Data a fixture needs before its tests, created through the app's services (not under test).</summary>
     protected virtual Task SeedAsync() => Task.CompletedTask;
 
-    /// <summary>A full page load that returns once the interactive circuit has applied its first render batch.</summary>
+    /// <summary>
+    /// A full page load that returns once Routes has rendered interactively: the prerendered app header has been
+    /// replaced. A render batch alone isn't enough, since HeadOutlet's can arrive first.
+    /// </summary>
     protected async Task GotoInteractiveAsync(string relativeUrl)
     {
         await Page.GotoAsync(relativeUrl);
-        await Page.WaitForFunctionAsync("() => window.__promoqFrames > 0");
+        await Page.WaitForFunctionAsync(RoutesInteractive);
     }
 
     /// <summary>

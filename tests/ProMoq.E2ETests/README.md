@@ -28,6 +28,14 @@ dotnet test tests/ProMoq.E2ETests
 
 Don't build with `-p:SkipTailwind=true`: the pages need the built CSS, and the 360px checks measure the real layout.
 Set `HEADED=1` to watch the browser, or `BROWSER=firefox` / `webkit` after installing those browsers.
+Set `E2E_CPU_THROTTLE=4` (Chromium only) to run every page at a quarter of the CPU speed, as a slow-machine check.
+
+**Solution-wide runs:** every test here is in the NUnit category `E2E`, and needs Docker plus the Chromium install
+above. A solution-wide `dotnet test` runs them too; on a machine without Chromium, leave them out:
+
+```sh
+dotnet test ProMoq.slnx --filter "TestCategory!=E2E"
+```
 
 ## How the tests stay deterministic
 - **Two-document citations:** the Fake generator cites the seed passage and its nearest neighbour, and the Fake
@@ -35,7 +43,8 @@ Set `HEADED=1` to watch the browser, or `BROWSER=firefox` / `webkit` after insta
   passage's nearest neighbour is its twin in the other document, and every question cites both documents.
 - **Seeded randomness:** `IRandomSource` is replaced with a fixed seed, so seed picks and option orders repeat.
 - **Interactivity:** pages prerender, and a click before the Blazor circuit is up is lost. Every full page load goes
-  through `GotoInteractiveAsync`, which waits until the circuit has applied its first render batch (a `JS.RenderBatch` frame on the `_blazor` socket). Uploads also wait until the
-  `InputFile` is wired to the circuit.
+  through `GotoInteractiveAsync`, which waits until Routes has rendered interactively: an init script marks the
+  prerendered app header when the `_blazor` socket opens, and the gate waits until that header has been replaced (a
+  render batch alone could be HeadOutlet's). Uploads also wait until the `InputFile` is wired to the circuit.
 - **No sleeps for page state:** Playwright's `Expect(...)` auto-waits. Only seeding through the app's services polls
   (document processing, mock generation), with a deadline.

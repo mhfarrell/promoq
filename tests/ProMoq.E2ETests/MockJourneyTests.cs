@@ -8,6 +8,7 @@ namespace ProMoq.E2ETests;
 /// Both PDFs hold the same five pages. The Fake generator cites the seed passage plus its nearest neighbour, and the
 /// Fake embedder gives identical text identical vectors, so every question cites one page in each document.
 /// </summary>
+[Category("E2E")]
 public sealed class MockJourneyTests : AppPageTest
 {
     private const string GrayName = "ac1-grays.pdf";

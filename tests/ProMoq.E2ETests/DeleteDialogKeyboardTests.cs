@@ -9,6 +9,7 @@ namespace ProMoq.E2ETests;
 /// deleting, and focus goes back to the row's Delete button (the dialog's own focus restore; the page only moves focus
 /// to the list heading after a delete that removed the row). Each test seeds its own document.
 /// </summary>
+[Category("E2E")]
 public sealed class DeleteDialogKeyboardTests : AppPageTest
 {
     [Test]
@@ -30,6 +31,7 @@ public sealed class DeleteDialogKeyboardTests : AppPageTest
         await Page.Keyboard.PressAsync("Escape");
 
         await Expect(Page.GetByTestId("cancel-delete")).ToBeHiddenAsync();
+        await Expect(Page.GetByTestId("delete-outcome")).ToBeEmptyAsync();
         await GotoInteractiveAsync("library");
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "c2-escape.pdf" })).ToBeVisibleAsync();
         await using var scope = App.Services.CreateAsyncScope();

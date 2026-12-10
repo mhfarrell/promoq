@@ -7,6 +7,7 @@ namespace ProMoq.E2ETests;
 /// E5 follow-up "Back from a source": from a question's source, "Back to question n" returns to the review with that
 /// question open and focused.
 /// </summary>
+[Category("E2E")]
 public sealed class BackFromSourceTests : AppPageTest
 {
     private Guid _attemptId;

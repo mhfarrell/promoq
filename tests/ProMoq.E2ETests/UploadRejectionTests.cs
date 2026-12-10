@@ -4,6 +4,7 @@ using ProMoq.Web.Documents;
 namespace ProMoq.E2ETests;
 
 /// <summary>S6.2.3 AC2: a file that isn't a PDF is rejected on Library with the plain-text reason.</summary>
+[Category("E2E")]
 public sealed class UploadRejectionTests : AppPageTest
 {
     [Test]
