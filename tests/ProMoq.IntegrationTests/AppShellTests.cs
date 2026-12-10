@@ -54,25 +54,21 @@ public partial class AppShellTests(PostgresAppFactory factory)
     public async Task S1_1_2_AC4_Given_a_keyboard_user_then_each_nav_link_has_a_visible_focus_style_in_the_served_CSS()
     {
         var html = await GetHtmlAsync("/");
-        var focusClasses = Anchors(MainNav(html))
-            .Select(a => ClassAttribute().Match(a.Tag).Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Where(c => c.StartsWith("focus-visible:", StringComparison.Ordinal)).ToHashSet())
-            .ToList();
-        focusClasses.Should().OnlyContain(set => set.SetEquals(focusClasses[0]), "every link has the same focus style");
-        focusClasses[0].Should().Contain(["focus-visible:outline-solid", "focus-visible:outline-2"]);
+        var anchors = Anchors(MainNav(html));
+        anchors.Should().NotBeEmpty();
+        // S6.3.1 moved the ring from per-link utilities to one global a:focus-visible rule, so no link may
+        // suppress it with its own outline utility.
+        anchors.Should().OnlyContain(a => !ClassAttribute().Match(a.Tag).Groups[1].Value.Contains("outline-none"),
+            "no nav link hides the focus ring");
 
         var cssHref = StylesheetHrefs().Matches(html).Select(m => m.Groups[1].Value)
             .Should().ContainSingle(href => href.StartsWith("css/app.", StringComparison.Ordinal), "App.razor links the Tailwind build").Subject;
         using var client = factory.CreateClient();
         var css = await client.GetStringAsync(cssHref);
 
-        // Each focus class on the links has a :focus-visible rule in the stylesheet the page loads.
-        foreach (var cls in focusClasses[0])
-        {
-            var selector = "." + Regex.Replace(cls, @"[:\[\](),.#%]", @"\$0") + ":focus-visible";
-            css.Should().Contain(selector, $"the {cls} utility is built");
-        }
-        css.Should().MatchRegex(@"\.focus-visible\\:outline-solid:focus-visible\{[^}]*outline-style:solid");
+        // The stylesheet the page loads draws a visible ring on every keyboard-focused link.
+        css.Should().MatchRegex(@"(^|[}\s,])a:focus-visible\s*\{[^}]*outline:\s*2px\s+solid",
+            "the global link focus ring is built into the served CSS");
     }
 
     private async Task<string> GetHtmlAsync(string path)
