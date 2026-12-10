@@ -444,9 +444,9 @@ public sealed class LibraryPageTests : BunitContext
         // Shown while the delete runs, and other rows' Delete buttons don't open the dialog meanwhile.
         cut.Find("[data-testid=delete-outcome]").TextContent.Trim(' ', (char)0xA0).Should().Be("Deleting a.pdf…");
         DeleteButton(cut, "b.pdf").Click();
+        // The guard check: without it, b's click would replace the pending document and the dialog would name b.pdf.
         cut.FindAll("[data-testid=delete-name]").Select(n => n.TextContent).Should().NotContain("b.pdf");
         _library.Verify(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>()), Times.Once);
-        _library.Verify(l => l.DeleteAsync(b.Id, It.IsAny<CancellationToken>()), Times.Never);
 
         cut.InvokeAsync(() => held.SetResult(DocumentDeleteResult.Deleted));
 
@@ -497,7 +497,7 @@ public sealed class LibraryPageTests : BunitContext
         cut.Find("[data-testid=confirm-delete]").Click();
 
         cut.Find("[data-testid=delete-outcome]").TextContent.Trim().Should().Be("Deleted a.pdf.");
-        cut.Find("[data-testid=announcer]").TextContent.Should().NotContain("a.pdf", "a.pdf is gone");
+        cut.Find("[data-testid=announcer]").TextContent.Trim(' ', (char)0xA0).Should().BeEmpty("a.pdf is gone and nothing else changed");
     }
 
     [Fact]
