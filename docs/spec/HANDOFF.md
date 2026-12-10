@@ -1,6 +1,32 @@
-# Handoff: where ProMoq is (9 Dec 2026, end of day)
+# Handoff: where ProMoq is
 
 Read this first in a new session, then `docs/spec/BACKLOG.md` for the stories and `CLAUDE.md` for the rules.
+
+## Update (10 Dec 2026): E6 apart from CI
+**Merged to `dev` (each PR had an independent review):**
+
+| PR | What | Story |
+|---|---|---|
+| #32 | Licensed demo documents (`demo/`: a Gray's 1918 brachial plexus extract and the Wikipedia article as text only, with licences and rebuild scripts) | S6.1.1 |
+| #33 | Library restyle | S6.3.1 |
+| #34 | E5 follow-ups: prerender state handoff, capped at 12 KB under SignalR's 32 KB limit (bigger pages still load twice) | — |
+| #35 (open) | AI eval suite: gated by `PROMOQ_RUN_AI_EVALS=1`, with a free Fake dry run; deep review plus a deep re-check | S6.2.4 |
+| #36 | Playwright E2E suite: 11 tests covering AC1/AC2, C2's keyboard path, 360px, and back from a source | S6.2.3 |
+
+A browser check on `dev` (port 8090, Fake providers) passed:
+- the Library restyle
+- the results table and review badges
+- "Back to question n", which reopens that question
+
+**Still open:**
+- **S6.2.5 CI:** Matt is doing it. When it lands, update CLAUDE.md's Delivery row. The E2E tests need `playwright.ps1 install chromium` and carry `[Category("E2E")]`; AiEvals' `DryRunTests` need Docker.
+- **S6.2.4 / S6.1.1 AC1:** one paid run, which Matt approved. See BACKLOG under E6, "Follow-ups from the PR #35 re-check".
+- **PR #35 re-check follow-ups** (R1–R3, RC1–RC4, H2; none blocking): recorded in BACKLOG and the evidence file. PR #35 is **open, not merged**: the team lead made merging conditional on those fixes.
+- **A `/learn` pass**, and the NU1903 package warning.
+
+---
+
+*Below: the 9 Dec 2026 handoff, kept for history.*
 
 ## State
 - **Branches:** `dev` is at `5e02ee8` with E1–E5 merged (PRs #7–#19), plus the setup PRs #20 and #21. `main` hasn't been updated: Matt merges `dev` into `main`.
