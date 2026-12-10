@@ -54,21 +54,22 @@ public partial class AppShellTests(PostgresAppFactory factory)
     public async Task S1_1_2_AC4_Given_a_keyboard_user_then_each_nav_link_has_a_visible_focus_style_in_the_served_CSS()
     {
         var html = await GetHtmlAsync("/");
-        var anchors = Anchors(MainNav(html));
-        anchors.Should().NotBeEmpty();
-        // S6.3.1 moved the ring from per-link utilities to one global a:focus-visible rule, so no link may
-        // suppress it with its own outline utility.
-        anchors.Should().OnlyContain(a => !ClassAttribute().Match(a.Tag).Groups[1].Value.Contains("outline-none"),
-            "no nav link hides the focus ring");
-
-        var cssHref = StylesheetHrefs().Matches(html).Select(m => m.Groups[1].Value)
-            .Should().ContainSingle(href => href.StartsWith("css/app.", StringComparison.Ordinal), "App.razor links the Tailwind build").Subject;
+        Anchors(MainNav(html)).Should().NotBeEmpty().And.OnlyContain(a => a.Tag.Contains("nav-link"), "every nav link is styled by NavMenu.razor.css");
+        var hrefs = StylesheetHrefs().Matches(html).Select(m => m.Groups[1].Value).ToList();
         using var client = factory.CreateClient();
-        var css = await client.GetStringAsync(cssHref);
 
-        // The stylesheet the page loads draws a visible ring on every keyboard-focused link.
+        // S6.3.1 moved the ring from per-link utilities to one global, unlayered a:focus-visible rule in app.css.
+        var cssHref = hrefs.Should().ContainSingle(href => href.StartsWith("css/app.", StringComparison.Ordinal), "App.razor links the Tailwind build").Subject;
+        var css = await client.GetStringAsync(cssHref);
         css.Should().MatchRegex(@"(^|[}\s,])a:focus-visible\s*\{[^}]*outline:\s*2px\s+solid",
             "the global link focus ring is built into the served CSS");
+
+        // Tailwind utilities are layered, so they can't beat that rule; the unlayered scoped NavMenu CSS can
+        // (its a.nav-link selectors are more specific), so it must never set an outline on the nav links.
+        var scopedHref = hrefs.Should().ContainSingle(href => href.Contains(".styles.css", StringComparison.Ordinal), "App.razor links the scoped CSS bundle").Subject;
+        var scoped = await client.GetStringAsync(scopedHref);
+        scoped.Should().Contain("a.nav-link");
+        scoped.Should().NotMatchRegex(@"a\.nav-link[^{]*\{[^}]*outline", "the nav's scoped CSS doesn't hide the focus ring");
     }
 
     private async Task<string> GetHtmlAsync(string path)
