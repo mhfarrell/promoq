@@ -428,6 +428,79 @@ public sealed class LibraryPageTests : BunitContext
     }
 
     [Fact]
+    public void S231_BusyIgnoresOtherRow()
+    {
+        var a = Doc("a.pdf", 3, DocumentStatus.Ready);
+        var b = Doc("b.pdf", 3, DocumentStatus.Ready);
+        _lists.Enqueue([a, b]);
+        _lists.Enqueue([b]);
+        var held = new TaskCompletionSource<DocumentDeleteResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _library.Setup(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>())).Returns(held.Task);
+        var cut = Render<Library>();
+
+        DeleteButton(cut, "a.pdf").Click();
+        cut.Find("[data-testid=confirm-delete]").Click();
+
+        // Shown while the delete runs, and other rows' Delete buttons don't open the dialog meanwhile.
+        cut.Find("[data-testid=delete-outcome]").TextContent.Trim(' ', (char)0xA0).Should().Be("Deleting a.pdf…");
+        DeleteButton(cut, "b.pdf").Click();
+        cut.FindAll("[data-testid=delete-name]").Select(n => n.TextContent).Should().NotContain("b.pdf");
+        _library.Verify(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>()), Times.Once);
+        _library.Verify(l => l.DeleteAsync(b.Id, It.IsAny<CancellationToken>()), Times.Never);
+
+        cut.InvokeAsync(() => held.SetResult(DocumentDeleteResult.Deleted));
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=delete-outcome]").TextContent.Trim().Should().Be("Deleted a.pdf."));
+        cut.FindAll("[data-testid=doc-name]").Select(n => n.TextContent).Should().Equal("b.pdf");
+    }
+
+    [Fact]
+    public void S231_ReloadFailDropsRow()
+    {
+        var a = Doc("a.pdf", 3, DocumentStatus.Ready);
+        var b = Doc("b.pdf", 3, DocumentStatus.Ready);
+        var calls = 0;
+        _library.Setup(l => l.ListAsync(It.IsAny<CancellationToken>())).Returns(() => ++calls == 1
+            ? Task.FromResult<IReadOnlyList<DocumentSummary>>([a, b])
+            : Task.FromException<IReadOnlyList<DocumentSummary>>(new InvalidOperationException(Sentinel)));
+        _library.Setup(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>())).ReturnsAsync(DocumentDeleteResult.Deleted);
+        var cut = Render<Library>();
+
+        DeleteButton(cut, "a.pdf").Click();
+        cut.Find("[data-testid=confirm-delete]").Click();
+
+        calls.Should().Be(2, "the list reloads after the delete");
+        cut.FindAll("[data-testid=doc-name]").Select(n => n.TextContent).Should().Equal("b.pdf");
+        cut.FindAll("[data-testid=load-error]").Should().ContainSingle();
+        cut.Find("[data-testid=delete-outcome]").TextContent.Trim().Should().Be("Deleted a.pdf.");
+        cut.Markup.Should().NotContain(Sentinel);
+    }
+
+    [Fact]
+    public void S231_AnnouncerDropsDeleted()
+    {
+        var a = Doc("a.pdf", 3, DocumentStatus.Processing, pagesDone: 1);
+        var b = Doc("b.pdf", 3, DocumentStatus.Ready);
+        _lists.Enqueue([a, b]);
+        var cut = Render<Library>(p => p.Add(l => l.RefreshInterval, TimeSpan.FromMilliseconds(20)));
+        cut.InvokeAsync(() => _lists.Enqueue([a with { Status = DocumentStatus.Ready, PagesProcessed = 3 }, b]));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=announcer]").TextContent.Should().Contain("a.pdf: Ready."),
+            TimeSpan.FromSeconds(5));
+        cut.InvokeAsync(() =>
+        {
+            _lists.Clear();
+            _lists.Enqueue([b]);
+        });
+        _library.Setup(l => l.DeleteAsync(a.Id, It.IsAny<CancellationToken>())).ReturnsAsync(DocumentDeleteResult.Deleted);
+
+        DeleteButton(cut, "a.pdf").Click();
+        cut.Find("[data-testid=confirm-delete]").Click();
+
+        cut.Find("[data-testid=delete-outcome]").TextContent.Trim().Should().Be("Deleted a.pdf.");
+        cut.Find("[data-testid=announcer]").TextContent.Should().NotContain("a.pdf", "a.pdf is gone");
+    }
+
+    [Fact]
     public void S231_HostileNameIsText()
     {
         _lists.Enqueue([Doc(Hostile, 1, DocumentStatus.Ready)]);

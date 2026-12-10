@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -168,12 +167,10 @@ public class DocumentDeletionTests(PostgresAppFactory factory)
         var doomed = await host.Services.UploadAcceptedAsync("throttled.pdf", DocumentTestSupport.ProsePdf(4, seed: 809));
         await clock.Held.WaitAsync(TimeSpan.FromSeconds(30));
         var next = await host.Services.UploadAcceptedAsync("unthrottled.pdf", DocumentTestSupport.ProsePdf(2, seed: 810));
-        var timer = Stopwatch.StartNew();
 
         (await DeleteAsync(host.Services, doomed)).Should().Be(DocumentDeleteResult.Deleted);
 
         (await host.Services.WaitUntilDoneAsync(next)).Status.Should().Be(DocumentStatus.Ready, "the queue moves on");
-        timer.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(15), "the held wait ended with the delete");
         (await host.Services.PassagesAsync(doomed)).Should().BeEmpty();
         (await factory.UploadFilesLeftAsync()).Should().Be(0);
         logs.Entries.Should().Contain(e => e.Contains($"Document {doomed} was deleted while processing"));

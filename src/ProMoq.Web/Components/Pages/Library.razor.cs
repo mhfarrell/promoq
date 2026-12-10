@@ -113,6 +113,11 @@ public sealed partial class Library : IDisposable
         }
 
         _deleting = true;
+
+        // Before the first await: Blazor renders a handler only when it first yields, so a status set later wouldn't show
+        // while the delete runs. Set directly, not through AnnounceDelete: the outcome that follows always differs from it,
+        // and toggling the suffix here too would make each repeated outcome match the last one.
+        _deleteOutcome = $"Deleting {doc.Name}…";
         DocumentDeleteResult result;
         try
         {
@@ -149,6 +154,10 @@ public sealed partial class Library : IDisposable
 
         // Gone either way: drop the row now, so it doesn't linger if the reload fails.
         _documents = _documents?.Where(d => d.Id != doc.Id).ToList();
+
+        // The status announcer may still hold an earlier message about this document (such as "a.pdf: Ready."),
+        // which a screen reader could read later. The delete outcome above replaces it.
+        _announcement = null;
         _focusHeading = true;
         await LoadAsync();
     }

@@ -37,11 +37,10 @@ A live run with real keys on a separate Compose project, `docker compose -p prom
      - (c) Detect Voyage's "no payment method" message and say so.
    - **Licensing:** Harrison's is a copyrighted 2025 textbook. That's fine as a user's own study material, but it must not be used in the demo, the evals or committed evidence (CLAUDE.md: only Gray's 1918 or Wikipedia).
 2. **Claude API errors are logged as a bare status.** The 400 for "credit balance too low" only showed as "status 400", and the mock's failure text pointed at the key, model and effort settings. Log Anthropic's error type and message (API text, never model output), and give the user a message about billing or credit when that's the cause. `AnthropicQuestionGenerator.SendAsync`.
-3. **Document deletion (decided, 9 Dec 2026).** D4 is reversed and recorded in the backlog's decisions table; build it as story S2.3.1 (deleting a Pending or Processing document cancels its run). The review side already handles it: `MockQuestionSource.PassageId` has no foreign key, so deleted passages show "source removed" (S5.1.2 AC3). It needs:
-   - a delete action on Library, with a confirm
-   - passages cascading (they already do, from Document)
-   - a block or a warning while a document is Pending or Processing
-   - tests
+3. **Document deletion: done in PR #29** (S2.3.1, D4 reversed). Follow-ups deferred by its review (`docs/evidence/reviews/2026-12-10-pr29-document-deletion.md`):
+   - **F2:** a list refresh that started before a delete can show the deleted row for one more refresh; the next poll removes it.
+   - **C1:** deleting a document while a mock generates is accepted under D4 (its questions show "source removed"), but the mock can end Failed with the generic "none generated" text, or Ready with sources already gone. Matt to decide: accept as is, or have `SavePassedAsync` reject a question whose cited passages are all gone.
+   - **C2:** the delete dialog's keyboard path (Cancel focused on open, Escape deletes nothing, focus returns) was checked by hand in a browser on 10 Dec 2026 (see the evidence file). Add it to S6.2.3 when the E2E project lands.
 4. **UI spruce-up.** The pages work but look rough. Keep Fluent UI for components and theme, and Tailwind for layout only. Candidates:
    - a real Home page (what ProMoq does, with Library, New mock and Results as next steps)
    - Library as cards or a table with status badges and progress
