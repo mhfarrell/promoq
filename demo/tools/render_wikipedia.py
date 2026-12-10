@@ -1,9 +1,11 @@
 """Render the Wikipedia "Brachial plexus" article as a text-only PDF.
 
-Usage: python -I render_wikipedia.py <article.json> <parse.json> <out.pdf>
+Usage: python -I render_wikipedia.py <article.json> <parse.json> <out.pdf> [retrieved-date]
+
+The retrieval date goes in the attribution line; it defaults to today (e.g. "10 Dec 2026").
 
 Inputs (fetch with any HTTP client and a generic User-Agent):
-  article.json  api.php?action=query&format=json&formatversion=2&titles=Brachial%20plexus
+  article.json  api.php?action=query&format=json&formatversion=2&revids=1369216793
                 &prop=extracts|revisions&explaintext=1&exsectionformat=wiki&rvprop=ids|timestamp
   parse.json    api.php?action=parse&format=json&formatversion=2&oldid=<revid>&prop=text|revid
                 &disableeditsection=1   (only its two tables are used)
@@ -14,6 +16,7 @@ import html
 import json
 import re
 import sys
+from datetime import date
 from html.parser import HTMLParser
 
 from reportlab.lib.pagesizes import A4
@@ -22,7 +25,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 TITLE = "Brachial plexus"
-DROP_SECTIONS = {"Diagram", "In anaesthetics", "Additional images", "References", "External links", "See also"}
+DROP_SECTIONS = {"Diagram", "In anaesthetics", "Additional images", "References", "Bibliography", "External links", "See also"}
 DROP_LINES = {
     "Bold indicates primary spinal root component of nerve. Italics indicate spinal roots that frequently, "
     "but not always, contribute to the nerve."
@@ -56,7 +59,7 @@ class TableParser(HTMLParser):
             self._row = []
         elif self._depth and tag in ("td", "th"):
             self._cell = []
-        elif self._depth and tag == "br" and self._cell is not None:
+        elif self._depth and tag in ("br", "li", "p") and self._cell is not None:
             self._cell.append("; ")
 
     def handle_endtag(self, tag):
@@ -77,6 +80,7 @@ class TableParser(HTMLParser):
 
 
 def tidy(text):
+    text = text.replace("forearm Innervates", "forearm; Innervates")  # source cell has no separator here
     text = re.sub(r"\s+([,.;:)])", r"\1", text)
     return re.sub(r"\(\s+", "(", text)
 
@@ -121,7 +125,8 @@ def sections(extract):
     yield level, heading, body
 
 
-def main(article_path, parse_path, out_path):
+def main(article_path, parse_path, out_path, retrieved=None):
+    retrieved = retrieved or f"{date.today():%d %b %Y}".lstrip("0")
     page = json.load(open(article_path, encoding="utf-8"))["query"]["pages"][0]
     rev = page["revisions"][0]
     parsed = json.load(open(parse_path, encoding="utf-8"))["parse"]
@@ -141,7 +146,7 @@ def main(article_path, parse_path, out_path):
         f"From Wikipedia, the free encyclopedia. Article \"{TITLE}\", revision {rev['revid']} "
         f"({rev['timestamp'][:10]}), {esc(permalink)}. Licensed under CC BY-SA 4.0 "
         "(https://creativecommons.org/licenses/by-sa/4.0/). Text only: images, the diagram, references "
-        "and external links are omitted, and tables are rewritten as one line per row. Retrieved 10 Dec 2026.",
+        f"and external links are omitted, and tables are rewritten as one line per row. Retrieved {retrieved}.",
         small), Spacer(1, 4 * mm)]
 
     skipping_level = None
@@ -169,4 +174,4 @@ def main(article_path, parse_path, out_path):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

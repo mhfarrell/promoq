@@ -9,7 +9,7 @@ import sys
 
 import fitz  # PyMuPDF
 
-FIRST_PAGE = 2538  # Fig. 807, plan of the brachial plexus; the text starts on 2539
+FIRST_PAGE = 2539  # start of the text (2538 holds only the Fig. 807 labels)
 LAST_PAGE = 2573   # end of the deep branch of the radial nerve
 
 src = fitz.open(sys.argv[1])
