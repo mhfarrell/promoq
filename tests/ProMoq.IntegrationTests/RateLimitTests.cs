@@ -95,10 +95,27 @@ public class RateLimitTests(PostgresAppFactory factory)
     }
 
     [Fact]
-    [Trait("Story", "S2.2.4 AC2 AC3")]
+    [Trait("Story", "S2.2.4 AC2")]
+    public async Task S2_2_4_AC2_Window_runs_out()
+    {
+        // Batch one is saved, then 429s with no payment-method text outlast the 10-minute wait (on the instant clock).
+        var voyage = new StubVoyage(call => call >= 2 ? StubVoyage.RateLimited() : null);
+        using var host = WithVoyage(voyage, new InstantTimeProvider());
+
+        var id = await host.Services.UploadAcceptedAsync("window.pdf", DocumentTestSupport.ProsePdf(4, seed: 414));
+        var summary = await host.Services.WaitUntilDoneAsync(id);
+
+        summary.Status.Should().Be(DocumentStatus.Failed);
+        summary.FailureReason.Should().Be(DocumentMessages.RateLimited);
+        (await host.Services.PassagesAsync(id)).Should().BeEmpty();
+        voyage.Calls.Should().BeGreaterThan(VoyageEmbeddingProvider.MaxAttempts + 1, "429s don't run out of tries");
+    }
+
+    [Fact]
+    [Trait("Story", "S2.2.4 AC3")]
     public async Task S2_2_4_AC3_No_payment_fails()
     {
-        // Batch one is saved, then 429s outlast the 10-minute wait (on the instant clock).
+        // Default pacing is above the 3 RPM / 10K TPM the 429 states: batch one is saved, then batch two fails at once.
         var voyage = new StubVoyage(call => call >= 2 ? StubVoyage.RateLimited(body: NoPaymentMethodBody) : null);
         var logs = new CapturingLoggerProvider();
         using var host = WithVoyage(voyage, new InstantTimeProvider(), logs);
@@ -109,7 +126,7 @@ public class RateLimitTests(PostgresAppFactory factory)
         summary.Status.Should().Be(DocumentStatus.Failed);
         summary.FailureReason.Should().Be(DocumentMessages.NoPaymentMethod).And.NotContain("RPM", "Voyage's text goes to the logs only");
         (await host.Services.PassagesAsync(id)).Should().BeEmpty();
-        voyage.Calls.Should().BeGreaterThan(VoyageEmbeddingProvider.MaxAttempts + 1, "429s don't run out of tries");
+        voyage.Calls.Should().Be(2, "batch one, then batch two's 429, with no wait and no S2.2.2 retry");
         logs.Entries.Should().Contain(e => e.Contains("3 RPM and 10K TPM", StringComparison.Ordinal));
         string.Join(Environment.NewLine, logs.Entries).Should().NotContain(_apiKey);
     }

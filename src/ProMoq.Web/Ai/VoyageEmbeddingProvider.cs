@@ -14,9 +14,10 @@ public class EmbeddingProviderException(string message, Exception? innerExceptio
     : Exception(message, innerException);
 
 /// <summary>
-/// Voyage AI kept answering 429 for the whole rate-limit window (<see cref="EmbeddingOptions.RateLimitWaitMinutes"/>)
-/// with no request succeeding (S2.2.4). The message holds Voyage's own text, for the logs only: show users a fixed
-/// message instead. Not worth retrying: the window has already been waited out.
+/// Voyage AI's rate limit can't be waited out (S2.2.4): either 429s went on for the whole rate-limit window
+/// (<see cref="EmbeddingOptions.RateLimitWaitMinutes"/>) with no request succeeding, or a 429 said the account has no
+/// payment method while the configured pacing is above its reduced limits, which fails at once. The message holds
+/// Voyage's own text, for the logs only: show users a fixed message instead. Not worth retrying.
 /// </summary>
 public sealed class EmbeddingRateLimitedException(bool noPaymentMethod, string message)
     : EmbeddingProviderException(message)
@@ -30,13 +31,15 @@ public sealed class EmbeddingRateLimitedException(bool noPaymentMethod, string m
 /// Splits the input into requests within <see cref="EmbeddingOptions.MaxTextsPerRequest"/>, the per-request token cap
 /// and the pacer's tokens per minute, and paces every request with <see cref="VoyageRequestPacer"/>.
 /// <para>
-/// A 429 is a wait, not a failure (S2.2.4): it slows the pacer (to the limits Voyage states, when it states them),
-/// waits for <c>Retry-After</c> or a backoff, and re-forms the request within the new limits. Only when 429s go on for
-/// <see cref="EmbeddingOptions.RateLimitWaitMinutes"/> (documents) or <see cref="QueryRateLimitWait"/> (queries) with no
-/// request succeeding does it throw
-/// <see cref="EmbeddingRateLimitedException"/>. A 5xx is retried with backoff up to <see cref="MaxAttempts"/>; anything
-/// else throws at once. The caller decides what a failed call means (S2.2.2 retries the batch once). The response is
-/// untrusted: it's checked for count, order and vector size before it's returned, and error text is parsed defensively.
+/// A 429 is usually a wait, not a failure (S2.2.4): it slows the pacer (to the limits Voyage states, when it states
+/// them), waits for <c>Retry-After</c> but at least the backoff, and re-forms the request within the new limits. It
+/// throws <see cref="EmbeddingRateLimitedException"/> only when 429s go on for
+/// <see cref="EmbeddingOptions.RateLimitWaitMinutes"/> with no request succeeding, or at once when a 429 says the
+/// account has no payment method and the configured pacing is above the limits Voyage states (the user can add a
+/// payment method or lower the pacing, which beats crawling for hours). A 5xx is retried with backoff up to
+/// <see cref="MaxAttempts"/>; anything else throws at once. The caller decides what a failed call means (S2.2.2
+/// retries the batch once). The response is untrusted: it's checked for count, order and vector size before it's
+/// returned, and error text is parsed defensively.
 /// </para>
 /// </summary>
 public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
@@ -48,12 +51,6 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
 
     /// <summary>Longest single wait, whatever <c>Retry-After</c> says.</summary>
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
-
-    /// <summary>
-    /// How long query embeddings wait out 429s before giving up: someone is waiting on them, so they get a short budget.
-    /// Document embedding waits <see cref="EmbeddingOptions.RateLimitWaitMinutes"/>.
-    /// </summary>
-    public static readonly TimeSpan QueryRateLimitWait = TimeSpan.FromSeconds(60);
 
     private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(2);
 
@@ -106,7 +103,7 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
         }
 
         var vectors = new List<float[]>(texts.Count);
-        var rateLimit = new RateLimitStreak(inputType == EmbeddingInputType.Query ? QueryRateLimitWait : _rateLimitWait);
+        var rateLimit = new RateLimitStreak();
         var failedAttempts = 0;
         var next = 0;
         while (next < texts.Count)
@@ -241,18 +238,34 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
     }
 
     /// <summary>
-    /// S2.2.4: slows the pacer (to the limits Voyage states, when it does), then waits for <c>Retry-After</c> or the
-    /// backoff, never past the end of the window. Throws <see cref="EmbeddingRateLimitedException"/> once 429s have gone
-    /// on for the whole window with no request succeeding. Voyage's text goes to the logs and the exception only.
+    /// S2.2.4: slows the pacer (to the limits Voyage states, when it does), then waits for <c>Retry-After</c> but at
+    /// least the backoff, never past the end of the window. Throws <see cref="EmbeddingRateLimitedException"/> once 429s
+    /// have gone on for the whole window with no request succeeding, or at once, with the pacer untouched, when the 429
+    /// says the account has no payment method and the configured pacing is above the limits Voyage states. Voyage's
+    /// text goes to the logs and the exception only.
     /// </summary>
     private async Task WaitOutRateLimitAsync(
         HttpResponseMessage response, RateLimitStreak streak, CancellationToken cancellationToken)
     {
         var detail = RateLimitDetail(await ReadErrorBodyAsync(response, cancellationToken));
-        var elapsed = streak.Record(_timeProvider.GetUtcNow(), detail);
-        var (requestsPerMinute, tokensPerMinute) = _pacer.SlowDown(StatedLimit(detail, "RPM"), StatedLimit(detail, "TPM"));
+        var statedRequests = StatedLimit(detail, "RPM");
+        var statedTokens = StatedLimit(detail, "TPM");
 
-        if (elapsed >= streak.Budget)
+        if (MentionsPaymentMethod(detail) && PacingIsAbove(statedRequests, statedTokens))
+        {
+            var (configuredRequests, configuredTokens) = ConfiguredPacing();
+            LogNoPaymentMethod(_logger, configuredRequests, configuredTokens, Excerpt(detail));
+            throw new EmbeddingRateLimitedException(
+                noPaymentMethod: true,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"Voyage AI answered 429: the account has no payment method, and the configured pacing ({configuredRequests} requests and {configuredTokens} tokens a minute) is above its limits. {Excerpt(detail)}")
+                    .TrimEnd());
+        }
+
+        var elapsed = streak.Record(_timeProvider.GetUtcNow(), detail);
+        var (requestsPerMinute, tokensPerMinute) = _pacer.SlowDown(statedRequests, statedTokens);
+
+        if (elapsed >= _rateLimitWait)
         {
             throw new EmbeddingRateLimitedException(
                 streak.NoPaymentMethod,
@@ -261,8 +274,15 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
                     .TrimEnd());
         }
 
-        var remaining = streak.Budget - elapsed;
+        // Retry-After, but never less than the backoff, so "Retry-After: 0" can't make the retries hammer Voyage.
+        var remaining = _rateLimitWait - elapsed;
         var delay = RetryDelay(response, streak.Count);
+        var floor = Backoff(streak.Count);
+        if (delay < floor)
+        {
+            delay = floor;
+        }
+
         if (delay > remaining)
         {
             delay = remaining;
@@ -278,19 +298,47 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
             or HttpStatusCode.ServiceUnavailable
             or HttpStatusCode.GatewayTimeout;
 
-    /// <summary><c>Retry-After</c> (seconds or a date) when present, otherwise 2, 4, 8... seconds; never above the cap.</summary>
+    /// <summary>
+    /// S2.2.4: a 429 that says the account has no payment method (Voyage's wording when it applies reduced limits).
+    /// </summary>
+    private static bool MentionsPaymentMethod(string detail) =>
+        detail.Contains("payment method", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether the configured pacing asks for more than Voyage's stated limits (or, when a figure isn't stated, more
+    /// than Voyage's lowest published one). Compares the configuration, never the pacer's current limits.
+    /// </summary>
+    private bool PacingIsAbove(int? statedRequestsPerMinute, int? statedTokensPerMinute)
+    {
+        var (requests, tokens) = ConfiguredPacing();
+        return requests > (statedRequestsPerMinute ?? VoyageRequestPacer.LowestRequestsPerMinute)
+            || tokens > (statedTokensPerMinute ?? VoyageRequestPacer.LowestTokensPerMinute);
+    }
+
+    /// <summary>The configured pacing, with the pacer's minimum of 1.</summary>
+    private (int RequestsPerMinute, int TokensPerMinute) ConfiguredPacing() =>
+        (Math.Max(1, _options.RequestsPerMinute), Math.Max(1, _options.TokensPerMinute));
+
+    /// <summary><c>Retry-After</c> (seconds or a date) when present, otherwise the backoff; never above the cap.</summary>
     private TimeSpan RetryDelay(HttpResponseMessage response, int attempt)
     {
         var retryAfter = response.Headers.RetryAfter;
         TimeSpan? requested = retryAfter?.Delta
             ?? (retryAfter?.Date is { } date ? date - _timeProvider.GetUtcNow() : null);
 
-        var delay = requested ?? FirstRetryDelay * Math.Pow(2, Math.Clamp(attempt - 1, 0, MaxBackoffDoublings));
+        var delay = requested ?? Backoff(attempt);
         if (delay < TimeSpan.Zero)
         {
             delay = TimeSpan.Zero;
         }
 
+        return delay > MaxRetryDelay ? MaxRetryDelay : delay;
+    }
+
+    /// <summary>2, 4, 8... seconds for attempt 1, 2, 3...; never above the cap, and safe for any attempt number.</summary>
+    private static TimeSpan Backoff(int attempt)
+    {
+        var delay = FirstRetryDelay * Math.Pow(2, Math.Clamp(attempt - 1, 0, MaxBackoffDoublings));
         return delay > MaxRetryDelay ? MaxRetryDelay : delay;
     }
 
@@ -407,15 +455,15 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
     private static partial void LogRateLimited(
         ILogger logger, double delaySeconds, double remainingSeconds, int requestsPerMinute, int tokensPerMinute, string detail);
 
-    /// <summary>
-    /// The 429s since the last successful request: when they started, how many, and what Voyage said, against a
-    /// <paramref name="budget"/> (how long a streak may last before the call gives up).
-    /// </summary>
-    private sealed class RateLimitStreak(TimeSpan budget)
+    [LoggerMessage(EventId = 1102, Level = LogLevel.Warning,
+        Message = "Voyage AI answered 429 saying the account has no payment method, and the configured pacing ({RequestsPerMinute} requests " +
+            "and {TokensPerMinute} estimated tokens a minute) is above its limits; failing now instead of waiting. Voyage said: {Detail}")]
+    private static partial void LogNoPaymentMethod(ILogger logger, int requestsPerMinute, int tokensPerMinute, string detail);
+
+    /// <summary>The 429s since the last successful request: when they started, how many, and what Voyage said.</summary>
+    private sealed class RateLimitStreak
     {
         private DateTimeOffset? _since;
-
-        public TimeSpan Budget { get; } = budget;
 
         public int Count { get; private set; }
 
@@ -426,7 +474,7 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
         {
             _since ??= now;
             Count++;
-            NoPaymentMethod |= detail.Contains("payment method", StringComparison.OrdinalIgnoreCase);
+            NoPaymentMethod |= MentionsPaymentMethod(detail);
             return now - _since.Value;
         }
 

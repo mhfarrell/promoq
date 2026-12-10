@@ -29,7 +29,7 @@ public static class DocumentMessages
 
     /// <summary>S2.2.4: Voyage's 429 said the account has no payment method (reduced limits).</summary>
     public const string NoPaymentMethod =
-        "The embedding service is limiting this account because it has no payment method, so no passages were kept. Add one at dashboard.voyageai.com, then upload it again.";
+        "The embedding service is limiting this account because it has no payment method, so no passages were kept. Add one at dashboard.voyageai.com, or lower the Voyage pacing as the README describes, then upload it again.";
 
     /// <summary>S2.3.1: confirm prompt; the name is shown separately, as plain text.</summary>
     public const string DeleteConfirm =

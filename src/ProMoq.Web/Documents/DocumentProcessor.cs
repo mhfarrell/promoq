@@ -55,7 +55,8 @@ public sealed partial class DocumentProcessor(
         }
         catch (EmbeddingRateLimitedException ex)
         {
-            // S2.2.4: the provider waited out 429s for the whole window. Voyage's text is in the logged exception only.
+            // S2.2.4: 429s outlasted the window, or Voyage said the account has no payment method (fail fast).
+            // Voyage's text is in the logged exception only.
             LogRateLimited(logger, ex, id);
             await FailAsync(id, ex.NoPaymentMethod ? DocumentMessages.NoPaymentMethod : DocumentMessages.RateLimited);
         }
@@ -223,6 +224,6 @@ public sealed partial class DocumentProcessor(
     private static partial void LogTempFileNotDeleted(ILogger logger, Guid documentId);
 
     // 2020, not the next free ID, so a concurrent change to this file can take 2008 onwards without a clash.
-    [LoggerMessage(EventId = 2020, Level = LogLevel.Error, Message = "Embedding document {DocumentId} stayed rate-limited for the whole wait; its passages were removed")]
+    [LoggerMessage(EventId = 2020, Level = LogLevel.Error, Message = "Embedding document {DocumentId} hit a Voyage rate limit it couldn't wait out; its passages were removed")]
     private static partial void LogRateLimited(ILogger logger, Exception exception, Guid documentId);
 }

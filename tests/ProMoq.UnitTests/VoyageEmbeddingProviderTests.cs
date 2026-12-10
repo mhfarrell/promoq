@@ -34,6 +34,10 @@ public class VoyageEmbeddingProviderTests
     private const string NoPaymentMethodBody =
         "{\"detail\":\"You have not yet added your payment method in the billing page and will have reduced rate limits of 3 RPM and 10K TPM.\"}";
 
+    // A 429 that states limits without mentioning a payment method (made up: Voyage's other wording isn't known).
+    private const string StatedLimitsBody =
+        "{\"detail\":\"Rate limit reached: this organization may send 3 RPM and 10K TPM.\"}";
+
     [Fact]
     public async Task Sends_model_input_type_document_and_output_dimension_with_the_key_as_bearer()
     {
@@ -216,7 +220,7 @@ public class VoyageEmbeddingProviderTests
     public async Task S2_2_4_AC1_Stated_limits_resize()
     {
         // 30 texts of 350 estimated tokens: 10,500 in one request, over the 10K TPM Voyage states.
-        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, body: NoPaymentMethodBody), EmbeddingsFor);
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, body: StatedLimitsBody), EmbeddingsFor);
         var texts = Enumerable.Range(0, 30).Select(i => new string('x', 1_000 - $"-{i}".Length) + $"-{i}").ToArray();
         VoyageEmbeddingProvider.EstimateTokens(texts[0]).Should().Be(350);
 
@@ -247,23 +251,25 @@ public class VoyageEmbeddingProviderTests
     }
 
     [Fact]
-    [Trait("Story", "S2.2.4 AC5")]
-    public async Task S2_2_4_AC5_Query_wait_is_short()
+    [Trait("Story", "S2.2.4 AC1")]
+    public async Task S2_2_4_AC1_Zero_wait_backs_off()
     {
-        RespondWith(_ => Status(HttpStatusCode.TooManyRequests));
-        var start = _time.GetUtcNow();
+        var zeroWaits = Enumerable.Repeat<Func<string, HttpResponseMessage>>(
+            _ => Status(HttpStatusCode.TooManyRequests, retryAfterSeconds: 0), 3);
+        RespondWith([.. zeroWaits, EmbeddingsFor]);
 
-        var act = () => Create().EmbedAsync(["where is the femur?"], EmbeddingInputType.Query, CancellationToken.None);
+        await Create().EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
 
-        (await act.Should().ThrowAsync<EmbeddingRateLimitedException>()).Which.Message.Should().Contain("429");
-        (_time.GetUtcNow() - start).Should().BeGreaterThanOrEqualTo(VoyageEmbeddingProvider.QueryRateLimitWait)
-            .And.BeLessThan(TimeSpan.FromMinutes(2), "a query doesn't wait the 10-minute document window");
+        _time.Delays.Should().Equal(
+            new[] { TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(46) },
+            "Retry-After: 0 still waits the growing backoff, then the 3-a-minute pacing holds the fourth request");
     }
 
     [Theory]
     [Trait("Story", "S2.2.4 AC2")]
     [InlineData(1)]
     [InlineData(10)]
+    [InlineData(60)] // Over 40 backoffs: overflows TimeSpan unless the exponent is capped.
     public async Task S2_2_4_AC2_Gives_up_after_wait(int minutes)
     {
         RespondWith(_ => Status(HttpStatusCode.TooManyRequests));
@@ -299,21 +305,84 @@ public class VoyageEmbeddingProviderTests
     }
 
     [Fact]
-    [Trait("Story", "S2.2.4 AC3")]
-    public async Task S2_2_4_AC3_No_payment_method()
+    [Trait("Story", "S2.2.4 AC2")]
+    public async Task S2_2_4_AC2_Last_wait_is_clamped()
     {
-        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, body: NoPaymentMethodBody));
+        // Retry-After 50 s in a 1-minute window: the second wait is cut to the 10 s left, so it gives up at 1:00 exactly.
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, retryAfterSeconds: 50));
+        var start = _time.GetUtcNow();
+
+        var act = () => Create(o => o.RateLimitWaitMinutes = 1)
+            .EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
+
+        await act.Should().ThrowAsync<EmbeddingRateLimitedException>();
+        (_time.GetUtcNow() - start).Should().Be(TimeSpan.FromMinutes(1));
+        _time.Delays.Should().Equal(TimeSpan.FromSeconds(50), TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [Trait("Story", "S2.2.4 AC3")]
+    [InlineData(2_000, 8_000_000)]
+    [InlineData(3, 8_000_000)]
+    [InlineData(2_000, 10_000)]
+    public async Task S2_2_4_AC3_Fails_fast(int requestsPerMinute, int tokensPerMinute)
+    {
+        // Either configured figure above Voyage's stated 3 RPM / 10K TPM is enough.
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, body: NoPaymentMethodBody), EmbeddingsFor);
         var logs = new ConcurrentQueue<string>();
         using var loggers = LoggerFactory.Create(b => b.AddProvider(new CollectingLoggerProvider(logs)));
 
-        var act = () => Create(logger: loggers.CreateLogger<VoyageEmbeddingProvider>())
+        var act = () => Create(o => { o.RequestsPerMinute = requestsPerMinute; o.TokensPerMinute = tokensPerMinute; },
+                logger: loggers.CreateLogger<VoyageEmbeddingProvider>())
             .EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
 
         var thrown = (await act.Should().ThrowAsync<EmbeddingRateLimitedException>()).Which;
         thrown.NoPaymentMethod.Should().BeTrue();
         thrown.Message.Should().Contain("payment method", "Voyage's text is kept for the logs");
+        _requests.Should().ContainSingle("it fails at the first 429");
+        _time.Delays.Should().BeEmpty();
+        (_pacer.RequestsPerMinute, _pacer.TokensPerMinute).Should().Be((requestsPerMinute, tokensPerMinute), "the pacing is unchanged");
         logs.Should().Contain(l => l.Contains("429", StringComparison.Ordinal) && l.Contains("3 RPM and 10K TPM", StringComparison.Ordinal));
         string.Join(Environment.NewLine, logs).Should().NotContain(_apiKey);
+    }
+
+    [Theory]
+    [Trait("Story", "S2.2.4 AC3")]
+    [InlineData(3, 10_000)]
+    [InlineData(2, 5_000)]
+    public async Task S2_2_4_AC3_Low_pacing_waits(int requestsPerMinute, int tokensPerMinute)
+    {
+        // Pacing already within the stated limits: the 429 is waited out like any other.
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, body: NoPaymentMethodBody), EmbeddingsFor);
+
+        var vectors = await Create(o => { o.RequestsPerMinute = requestsPerMinute; o.TokensPerMinute = tokensPerMinute; })
+            .EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
+
+        vectors.Should().ContainSingle();
+        _requests.Should().HaveCount(2);
+        _time.Delays.Should().Equal(TimeSpan.FromSeconds(2));
+    }
+
+    [Theory]
+    [Trait("Story", "S2.2.4")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Key_is_redacted_in_429_detail(bool escaped)
+    {
+        // The key in Voyage's detail, plain or with its first character \u-escaped, which a check on the raw body misses.
+        var key = escaped ? $"\\u{(int)_apiKey[0]:x4}{_apiKey[1..]}" : _apiKey;
+        var body = $"{{\"detail\":\"Key {key} is over its rate limit.\"}}";
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, body: body), EmbeddingsFor, _ => Status(HttpStatusCode.TooManyRequests, body: body));
+        var logs = new ConcurrentQueue<string>();
+        using var loggers = LoggerFactory.Create(b => b.AddProvider(new CollectingLoggerProvider(logs)));
+
+        // Text 0: a 429, then a success. Text 1: 429s until the 1-minute window runs out.
+        var act = () => Create(o => { o.MaxTextsPerRequest = 1; o.RateLimitWaitMinutes = 1; }, logger: loggers.CreateLogger<VoyageEmbeddingProvider>())
+            .EmbedAsync(Texts(2), EmbeddingInputType.Document, CancellationToken.None);
+
+        var thrown = (await act.Should().ThrowAsync<EmbeddingRateLimitedException>()).Which;
+        thrown.Message.Should().Contain("[redacted]").And.NotContain(_apiKey);
+        string.Join(Environment.NewLine, logs).Should().Contain("[redacted]").And.NotContain(_apiKey);
     }
 
     [Fact]
