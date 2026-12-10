@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Moq;
 using ProMoq.Web.Components.Pages;
+using ProMoq.Web.Components.Shared;
 using ProMoq.Web.Data;
 using ProMoq.Web.Documents;
 
@@ -278,6 +279,15 @@ public sealed class LibraryPageTests : BunitContext
 
         cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
         cut.Find("[data-testid=doc-name]").TextContent.Should().Be("a.pdf");
+    }
+
+    [Fact]
+    public void S631_UsesPageHeader()
+    {
+        var cut = Render<Library>();
+
+        cut.FindComponent<PageHeader>().Instance.Title.Should().Be("Library");
+        cut.FindAll("h1").Should().ContainSingle().Which.TextContent.Should().Be("Library");
     }
 
     [Fact]

@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pgvector;
+using ProMoq.Tests.Shared;
 using ProMoq.Web.Ai;
 using ProMoq.Web.Data;
 using ProMoq.Web.Documents;
@@ -152,6 +155,33 @@ public class DocumentDeletionTests(PostgresAppFactory factory)
     }
 
     [Fact]
+    [Trait("Story", "S2.3.1 AC2, S2.2.4 AC1")]
+    public async Task S2_3_1_AC2_Rate_wait_cancelled()
+    {
+        // Real Voyage provider on a stub: batch two gets a 429 whose 37 s wait is held and never released, so only
+        // the delete can end it.
+        var voyage = new StubVoyage(call => call == 2 ? StubVoyage.RateLimited(retryAfterSeconds: 37) : null);
+        var clock = new HoldingTimeProvider(TimeSpan.FromSeconds(37));
+        var logs = new CapturingLoggerProvider();
+        using var host = VoyageHost(voyage, clock, logs);
+
+        var doomed = await host.Services.UploadAcceptedAsync("throttled.pdf", DocumentTestSupport.ProsePdf(4, seed: 809));
+        await clock.Held.WaitAsync(TimeSpan.FromSeconds(30));
+        var next = await host.Services.UploadAcceptedAsync("unthrottled.pdf", DocumentTestSupport.ProsePdf(2, seed: 810));
+        var timer = Stopwatch.StartNew();
+
+        (await DeleteAsync(host.Services, doomed)).Should().Be(DocumentDeleteResult.Deleted);
+
+        (await host.Services.WaitUntilDoneAsync(next)).Status.Should().Be(DocumentStatus.Ready, "the queue moves on");
+        timer.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(15), "the held wait ended with the delete");
+        (await host.Services.PassagesAsync(doomed)).Should().BeEmpty();
+        (await factory.UploadFilesLeftAsync()).Should().Be(0);
+        logs.Entries.Should().Contain(e => e.Contains($"Document {doomed} was deleted while processing"));
+        logs.Entries.Where(e => e.Contains(doomed.ToString())).Should()
+            .NotContain(e => e.Contains(Unexpected) || e.Contains(StatusMayBeStale) || e.Contains("couldn't wait out"));
+    }
+
+    [Fact]
     [Trait("Story", "S2.3.1 AC5")]
     public async Task S2_3_1_AC5_New_mock_uses_rest()
     {
@@ -189,6 +219,29 @@ public class DocumentDeletionTests(PostgresAppFactory factory)
             services.AddTransient(_ => embedder);
             services.AddSingleton<ILoggerProvider>(logs);
         }));
+
+    /// <summary>
+    /// A host on the real Voyage provider over <paramref name="voyage"/>, with <paramref name="clock"/> driving its
+    /// waits only (wired as in <see cref="RateLimitTests"/>).
+    /// </summary>
+    private WebApplicationFactory<Program> VoyageHost(StubVoyage voyage, TimeProvider clock, CapturingLoggerProvider logs) =>
+        factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Embedding:Provider", "Voyage");
+            builder.UseSetting("Embedding:ApiKey", Guid.NewGuid().ToString("N"));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<ILoggerProvider>(logs);
+                services.AddSingleton(sp => new VoyageRequestPacer(sp.GetRequiredService<IOptions<EmbeddingOptions>>(), clock));
+                services.AddHttpClient<VoyageEmbeddingProvider, VoyageEmbeddingProvider>((http, sp) => new VoyageEmbeddingProvider(
+                        http,
+                        sp.GetRequiredService<IOptions<EmbeddingOptions>>(),
+                        sp.GetRequiredService<VoyageRequestPacer>(),
+                        clock,
+                        sp.GetRequiredService<ILogger<VoyageEmbeddingProvider>>()))
+                    .ConfigurePrimaryHttpMessageHandler(() => voyage);
+            });
+        });
 
     private static async Task<DocumentDeleteResult> DeleteAsync(IServiceProvider services, Guid documentId)
     {

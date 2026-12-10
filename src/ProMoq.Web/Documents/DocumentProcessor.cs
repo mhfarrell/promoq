@@ -73,7 +73,8 @@ public sealed partial class DocumentProcessor(
         }
         catch (Exception ex)
         {
-            LogUnexpected(logger, ex, id);            await FailAsync(id, DocumentMessages.Unexpected);
+            LogUnexpected(logger, ex, id);
+            await FailAsync(id, DocumentMessages.Unexpected);
         }
         finally
         {
@@ -228,12 +229,21 @@ public sealed partial class DocumentProcessor(
     {
         await using var db = await dbFactory.CreateDbContextAsync(CancellationToken.None);
         await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
-        await db.Passages.Where(p => p.DocumentId == id).ExecuteDeleteAsync(CancellationToken.None);
-        await db.Documents.Where(d => d.Id == id).ExecuteUpdateAsync(
+
+        // The document row first, then its passages: the same lock order as a delete (S2.3.1), which locks the row
+        // and then cascades to the passages, so the two can't deadlock. A deleted document matches nothing here.
+        var found = await db.Documents.Where(d => d.Id == id).ExecuteUpdateAsync(
             s => s.SetProperty(d => d.Status, DocumentStatus.Failed)
                 .SetProperty(d => d.FailureReason, reason)
                 .SetProperty(d => d.PageCount, d => pageCount ?? d.PageCount),
             CancellationToken.None);
+        if (found == 0)
+        {
+            LogDeleted(logger, id);
+            return;
+        }
+
+        await db.Passages.Where(p => p.DocumentId == id).ExecuteDeleteAsync(CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
     }
 
@@ -270,12 +280,11 @@ public sealed partial class DocumentProcessor(
     [LoggerMessage(EventId = 2006, Level = LogLevel.Warning, Message = "Processing document {DocumentId} was cancelled by shutdown or by deleting it")]
     private static partial void LogInterrupted(ILogger logger, Guid documentId);
 
-    // 2020+: kept apart from the 200x IDs, which other processing changes extend.
-    [LoggerMessage(EventId = 2020, Level = LogLevel.Information, Message = "Document {DocumentId} was deleted; processing stopped without saving more")]
-    private static partial void LogDeleted(ILogger logger, Guid documentId);
-
     [LoggerMessage(EventId = 2007, Level = LogLevel.Warning, Message = "The temp file of document {DocumentId} couldn't be deleted; startup will remove it")]
     private static partial void LogTempFileNotDeleted(ILogger logger, Guid documentId);
+
+    [LoggerMessage(EventId = 2008, Level = LogLevel.Information, Message = "Document {DocumentId} was deleted; processing stopped without saving more")]
+    private static partial void LogDeleted(ILogger logger, Guid documentId);
 
     // 2020, not the next free ID, so a concurrent change to this file can take 2008 onwards without a clash.
     [LoggerMessage(EventId = 2020, Level = LogLevel.Error, Message = "Embedding document {DocumentId} hit a Voyage rate limit it couldn't wait out; its passages were removed")]
