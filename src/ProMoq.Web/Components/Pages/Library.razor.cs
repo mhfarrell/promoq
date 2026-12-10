@@ -19,6 +19,10 @@ public sealed partial class Library : IDisposable
     // U+00A0, written as a number so it stays visible in the source.
     private const char NoBreakSpace = (char)0xA0;
 
+    // S6.3.1: the same Fluent-token panel and focus ring as New mock and Sitting.
+    private const string PanelClass = MockFlowClasses.Panel;
+    private const string FocusClass = MockFlowClasses.Focus;
+
     private static readonly long MaxMegabytes = UploadLimits.MaxBytes / (1024 * 1024);
 
     private readonly CancellationTokenSource _disposed = new();
@@ -386,6 +390,33 @@ public sealed partial class Library : IDisposable
         _ when doc.PageCount is > 0 => $"Processing, {doc.PagesProcessed:N0} of {doc.PageCount:N0} pages",
         _ => "Processing",
     };
+
+    // S6.3.1: the visible status is a badge with a fixed word (badges don't wrap) plus a detail that wraps.
+    // StatusText above stays the announcer's wording.
+    private static string BadgeText(DocumentSummary doc) => doc.Status switch
+    {
+        DocumentStatus.Ready => "Ready",
+        DocumentStatus.Failed => "Failed",
+        _ => "Processing",
+    };
+
+    private static BadgeColor BadgeColorOf(DocumentSummary doc) => doc.Status switch
+    {
+        DocumentStatus.Ready => BadgeColor.Success,
+        DocumentStatus.Failed => BadgeColor.Danger,
+        _ => BadgeColor.Brand,
+    };
+
+    /// <returns>The failure reason, or pages processed so far, or null when the badge says it all.</returns>
+    private static string? StatusDetail(DocumentSummary doc) => doc.Status switch
+    {
+        DocumentStatus.Ready => null,
+        DocumentStatus.Failed => string.IsNullOrWhiteSpace(doc.FailureReason) ? "Unknown reason" : doc.FailureReason,
+        _ when doc.PageCount is > 0 => $"{doc.PagesProcessed:N0} of {doc.PageCount:N0} pages processed",
+        _ => null,
+    };
+
+    private static int BarValue(DocumentSummary doc) => Math.Clamp(doc.PagesProcessed, 0, doc.PageCount ?? 0);
 
     public void Dispose() =>
         // Cancel only: the source has no timer to release, and disposing it would make later reads of Token
