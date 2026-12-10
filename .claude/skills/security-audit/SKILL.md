@@ -22,7 +22,7 @@ Record the target and `git rev-parse --short HEAD` for the report.
 These are mechanical, so the orchestrator runs them; keep each output for the report.
 1. **NuGet:** `dotnet list ProMoq.slnx package --vulnerable --include-transitive`. Note which project each hit is in (app or test-only) and which direct reference brings in a transitive one (`dotnet nuget why <project> <package>`).
 2. **npm** (Tailwind build tooling): `npm audit` in `src/ProMoq.Web`.
-3. **Secrets:** `node .claude/hooks/secret-scan.mjs --range dev...HEAD` for a branch or PR target. For `full`, also scan the tracked files: `git grep -nIE "(sk-ant-[A-Za-z0-9_-]{20,}|\bpa-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY)"` and check `git check-ignore -v .env Private/` still reports both ignored.
+3. **Secrets:** `node .claude/hooks/secret-scan.mjs --range <range>` for any non-full target, with the range matching step 1: `dev...<branch>` for a branch, `base...head` for a range, `<sha>^...<sha>` for a commit, and for a PR number `origin/<baseRefName>...origin/<headRefName>` (names from `gh pr view <n> --json baseRefName,headRefName`, after `git fetch`). An empty range is reported as "skipped: empty range", never as passed. For `full`, also scan the tracked files: `git grep -nIE "(sk-ant-[A-Za-z0-9_-]{20,}|\bpa-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY)"` and check `git check-ignore -v .env Private/` still reports both ignored.
 4. **Outdated packages** (informational): `dotnet list ProMoq.slnx package --outdated`.
 
 A scan that can't run (no network, no SDK) is reported as **skipped, with the reason**, never as passed.
@@ -31,6 +31,8 @@ A scan that can't run (no network, no SDK) is reported as **skipped, with the re
 Launch a **fresh** `fullstack-developer` (never a `fork`) with `model: "opus"` and `effort: "xhigh"` (security work is in the xhigh tier). The brief contains **only**:
 - that it is in **review mode** and must not edit files
 - the target: the diff command from step 1, or "the whole repository at `<sha>`"
+- for a non-full target, the working tree must be at the target's head: check it out, or create a worktree per CLAUDE.md's Branching section and pass its path
+- that it may read files outside the diff to check the checklist, but reports only on code the target adds or changes (plus a short "pre-existing" note for anything serious it sees elsewhere)
 - the checklist below
 - the findings format below
 
@@ -61,10 +63,10 @@ Report only what you can point to in the code. For each area, say "checked, no f
 `line` is the line on the reviewed branch, never an offset into the diff. End with `Verdict: no findings | fix before merge | fix soon`, the checklist areas it couldn't check and why, and at most 3 lines of notes.
 
 ## 4. Challenge
-Send only the **critical and high** findings (reviewer and scans) to a fresh `senior-contrarian` with `effort: "xhigh"`. It confirms, downgrades or rejects each one with a reason, and adds any it thinks were missed. Lower findings aren't challenged. Severity is the reviewer's label unless the contrarian changes it; any disagreement goes to Matt.
+Send only the **critical and high** findings (reviewer and scans) to a fresh `senior-contrarian` with `effort: "xhigh"`. It confirms, downgrades or rejects each one with a reason, and adds any it thinks were missed. Lower findings aren't challenged. Severity is the reviewer's label unless the contrarian changes it; this skill has no team-lead pass, so any dispute between the reviewer and the contrarian goes to Matt.
 
 ## 5. Report and record
-Report every finding **verbatim**, most severe first, plus the scan results; don't drop or downgrade any yourself. Write `docs/evidence/security/YYYY-MM-DD-<target>.md` with:
+Report every finding **verbatim**, most severe first, plus the scan results; don't drop or downgrade any yourself. Write `docs/evidence/security/YYYY-MM-DD-<target>.md` with `<target>` sanitised: `full`, `pr<n>`, the short SHA, or the branch name with `/` replaced by `-` (for a range, `<base-sha>-<head-sha>` as short SHAs). The file holds:
 - the target, the commit, the date, and the agents with their models and efforts
 - each scan: the command, the result (or "skipped: reason"), and for dependency hits the advisory, the severity and whether it ships in the app image or is test-only
 - the reviewer's findings and checklist coverage, then the contrarian's rulings
