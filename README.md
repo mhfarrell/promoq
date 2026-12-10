@@ -15,6 +15,8 @@ No configuration is needed. The defaults `LLM_PROVIDER=Fake` and `EMBEDDING_PROV
 
 ProMoq runs locally with Compose only; there is no live URL. The app binds to `127.0.0.1`, so it is reachable from this machine only.
 
+Presenters: the two demo PDFs and the demo script are in `demo/README.md`.
+
 ## Technology
 
 | Area | Technology | Why |
