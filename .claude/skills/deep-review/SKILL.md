@@ -63,7 +63,7 @@ Write the review to `docs/evidence/reviews/YYYY-MM-DD-<target>.md` (create the f
 - accepted findings in full; deferred and rejected ones with the team lead's one-line reason
 - the contrarian's disputes that changed the outcome
 
-Then show the user the verdict, the accepted findings (most severe first) and the file path. Don't apply fixes unless the user asks; when they do, route each fix to a fresh agent of the matching specialist type, briefed with the evidence file's fix list (resuming the author re-reads its whole build context on every call), then run **one** re-check of the fixes by a fresh reviewer, scoped to the fix commits (`<before-fix>..<fix>`):
+Then show the user the verdict, the accepted findings (most severe first) and the file path. Don't apply fixes unless the user asks; when they do, route each fix to a fresh agent of the matching specialist type, briefed with the fix list (the evidence file's, or a re-check's findings) (resuming the author re-reads its whole build context on every call), then run **one** re-check of the fixes by a fresh reviewer, scoped to the fix commits (`<before-fix>..<fix>`):
 - **Fixes under about 600 changed lines:** use one fresh area agent per area the fixes touch (`ui-developer`, `dotnet-developer`, `tester`, `fullstack-developer`), all launched in one message.
   - Brief each as in `specialist-review` step 3, plus its area's file list.
   - Don't run the contrarian or team lead, unless a reviewer reports a critical, high or behaviour-changing medium. Then send only those findings to a fresh `senior-contrarian` and the `team-lead` (`effort: "xhigh"`), in the same round.
