@@ -80,6 +80,12 @@ public class GateTests
     }
 
     [Fact]
+    public void Gate_Has_UserSecretsId() =>
+        typeof(AiEvalGate).Assembly
+            .GetCustomAttributes(typeof(Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute), false)
+            .Should().ContainSingle("the README tells Matt to store the keys with dotnet user-secrets");
+
+    [Fact]
     public void RepoRoot_FindsSolution() =>
         File.Exists(Path.Combine(RepoRoot.Find(), "ProMoq.slnx")).Should().BeTrue();
 }

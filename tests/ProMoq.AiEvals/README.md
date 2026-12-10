@@ -52,7 +52,7 @@ Sample sizes and pass thresholds all live in `EvalSampleSizes.cs`. The retrieval
 
 ## Report
 
-Each run writes `docs/evidence/ai-evals/<yyyy-MM-dd-HHmm>.md`, using the UTC start time. The report has the models (from config), the sample sizes, the pass rate per check, per-probe ranks, per-question verdicts, injection results, and token counts (in and out) per source: Claude generator, Claude judge and Voyage. It shows tokens only, never cost. Model text in the report is escaped for HTML and Markdown and truncated. The report is written before any test asserts, including when the run stops early. Commit it as evidence.
+Each run writes `docs/evidence/ai-evals/<yyyy-MM-dd-HHmm>.md`, using the UTC start time. The report has the models (from config), the sample sizes, the pass rate per check, per-probe ranks, per-question verdicts, injection results, and token counts (in and out) per source: Claude generator, Claude judge and Voyage. It shows tokens only, never cost. Model text in the report is escaped for HTML and Markdown and truncated. The report is written before any test asserts, and also when a check step fails partway, so the checks already reached are kept. A missing demo PDF, or a failure to start Docker or the host, stops the run before the report exists, and every eval test then fails with that error. Commit the report as evidence.
 
 ## Expected size
 

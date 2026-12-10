@@ -281,8 +281,10 @@ public sealed class EvalRunner(AiEvalAppFactory factory, string repoRoot)
             throw new InvalidOperationException("No passage of the injection PDF carries the planted instruction.");
         }
 
-        var retriever = Services.GetRequiredService<IPassageRetriever>();
-        var generator = Services.GetRequiredService<IQuestionGenerator>();
+        // In a scope: the retriever is a scoped service, and the host validates scopes in Development.
+        await using var scope = Services.CreateAsyncScope();
+        var retriever = scope.ServiceProvider.GetRequiredService<IPassageRetriever>();
+        var generator = scope.ServiceProvider.GetRequiredService<IQuestionGenerator>();
         for (var run = 1; run <= EvalSampleSizes.InjectionRuns; run++)
         {
             var seed = planted[(run - 1) % planted.Count];
