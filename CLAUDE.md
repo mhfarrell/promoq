@@ -101,6 +101,7 @@ Delegate by area; keep briefs short and ask for short reports. Never route work 
 
 - `/specialist-review [target]`: one area specialist; for single commits and small diffs.
 - `/learn [session]`: retrospective on the last session or block of work; tunes agents, skills, CLAUDE.md, memory and settings from the session digests to cut errors, tokens and time.
+- `/security-audit [target]`: dependency and secret scans, then a fresh reviewer on ProMoq's threat checklist, with high and critical findings challenged by the senior contrarian. Writes `docs/evidence/security/`.
 - `/deep-review [target]`: UI, .NET, tester and full-stack in parallel (several for large changes, max 6), then the senior contrarian, then the team lead decides. Writes `docs/evidence/reviews/`.
 
 ## Hooks (`.claude/settings.json`)
