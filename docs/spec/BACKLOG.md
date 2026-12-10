@@ -256,10 +256,10 @@ As a student, I want to jump from a question straight to the passages behind it,
 *Note (9 Dec 2026, E2 retrospective):* CI has no .NET build or test job yet. Add one here (build, unit tests, integration tests with Testcontainers), then update the Delivery row in `CLAUDE.md`.
 
 *Follow-ups deferred from the E5 review (PR #19, 9 Dec 2026; all low):*
-- **Retry focus:** after "Try again", move focus to a focusable h1 (`tabindex="-1"`) on `/results`, `/results/{id}` and `/sources/{id}` together.
-- **Prerender double load:** the results, review and source pages load twice on a full page load, and anything expanded collapses. Fix it app-wide if it matters.
+- **Retry focus:** after "Try again", move focus to a focusable h1 (`tabindex="-1"`) on `/results`, `/results/{id}` and `/sources/{id}` together. *Done in S6.3.1 (`d82d6ee`).*
+- **Prerender double load:** the results, review and source pages load twice on a full page load, and anything expanded collapses. Fix it app-wide if it matters. *Done for those three pages (`fix/e5-followups`): `PersistentComponentState` hands the prerendered outcome to the circuit; errors still reload. Other pages still load twice.*
 - **360px check:** a Playwright check at a 360px viewport on `/results` and `/results/{id}`, with a question open and a long unbroken document name.
-- **Back from a source:** returning from a source to the review loses your place. Add question anchors and a "Back to question n" link on the source page, built only from a parsed attempt Guid and question number, never from an unvalidated return-URL value.
+- **Back from a source:** returning from a source to the review loses your place. Add question anchors and a "Back to question n" link on the source page, built only from a parsed attempt Guid and question number, never from an unvalidated return-URL value. *Done in S6.3.1 (`d82d6ee`); the restored-review path is covered by `fix/e5-followups`.*
 
 *Follow-ups deferred from the PR #27 review (S2.2.4, 10 Dec 2026; all low):*
 - **No resume for embedding:** a failure or a restart discards every passage an embedding run has saved, so a long upload starts again from page 1. Resuming from `PagesProcessed` is its own story.

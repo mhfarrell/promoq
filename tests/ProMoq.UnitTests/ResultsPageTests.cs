@@ -1,4 +1,5 @@
 using Bunit;
+using Bunit.TestDoubles;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,12 +15,14 @@ public sealed class ResultsPageTests : BunitContext
 {
     private const string Sentinel = "SENTINEL-do-not-leak-91c2";
 
+    private readonly BunitPersistentComponentState _state;
     private readonly Mock<IAttemptReview> _review = new(MockBehavior.Strict);
 
     public ResultsPageTests()
     {
         Services.AddFluentUIComponents();
         Services.AddLogging();
+        _state = AddBunitPersistentComponentState();
         Services.AddSingleton(_review.Object);
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("Server", isInteractive: true));
@@ -125,6 +128,46 @@ public sealed class ResultsPageTests : BunitContext
         var cut = Render<Results>();
 
         cut.Find("table").GetAttribute("aria-label").Should().Be("Past attempts, newest first");
+    }
+
+    [Fact]
+    public void PrerenderListReused()
+    {
+        // Prerender double load: the circuit shows the list the prerender handed over. The strict mock has no
+        // setup, so a second load would fail and show the error state instead.
+        var id = Guid.NewGuid();
+        _state.Persist(Results.StateKey,
+            new[] { new AttemptSummary(id, Guid.NewGuid(), DateTimeOffset.UnixEpoch, new AttemptScore(1, 2)) });
+
+        var cut = Render<Results>();
+
+        cut.FindAll("[data-testid=attempt]").Select(a => a.GetAttribute("href")).Should().Equal($"results/{id:D}");
+        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void LoadedListIsSaved()
+    {
+        var attempt = new AttemptSummary(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UnixEpoch, new AttemptScore(3, 4));
+        Lists(attempt);
+        Render<Results>();
+
+        _state.TriggerOnPersisting();
+
+        _state.TryTake<AttemptSummary[]>(Results.StateKey, out var saved).Should().BeTrue();
+        saved.Should().Equal(attempt);
+    }
+
+    [Fact]
+    public void FailedListNotSaved()
+    {
+        _review.Setup(r => r.ListAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException(Sentinel));
+        Render<Results>().Find("[data-testid=load-error]");
+
+        _state.TriggerOnPersisting();
+
+        // An error must load again on the circuit, not be frozen in.
+        _state.TryTake<AttemptSummary[]>(Results.StateKey, out _).Should().BeFalse();
     }
 
     private void Lists(params AttemptSummary[] attempts) =>

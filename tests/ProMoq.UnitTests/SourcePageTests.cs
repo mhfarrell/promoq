@@ -1,4 +1,5 @@
 using Bunit;
+using Bunit.TestDoubles;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,12 +15,14 @@ public sealed class SourcePageTests : BunitContext
 {
     private const string Sentinel = "SENTINEL-do-not-leak-5e8c";
 
+    private readonly BunitPersistentComponentState _state;
     private readonly Mock<IDocumentLibrary> _library = new();
 
     public SourcePageTests()
     {
         Services.AddFluentUIComponents();
         Services.AddLogging();
+        _state = AddBunitPersistentComponentState();
         Services.AddSingleton(_library.Object);
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("Server", isInteractive: true));
@@ -259,6 +262,68 @@ public sealed class SourcePageTests : BunitContext
 
         cut.FindAll("[data-testid=loading]").Should().BeEmpty();
         cut.Find("mark").TextContent.Should().Be("Cited 1.");
+    }
+
+    [Fact]
+    public void PrerenderSourceReused()
+    {
+        // Prerender double load: a second load would throw and show the error state.
+        _library.Setup(l => l.GetSourceAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel));
+        _state.Persist(Source.StateKey, new Source.SavedSource(7, OneView(7)));
+
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "7"));
+
+        cut.Find("mark").TextContent.Should().Be("Cited 7.");
+        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void PrerenderNotFoundReused()
+    {
+        _library.Setup(l => l.GetSourceAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(Sentinel));
+        _state.Persist(Source.StateKey, new Source.SavedSource(7, null));
+
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "7"));
+
+        cut.Find("[data-testid=not-found]");
+    }
+
+    [Fact]
+    public void OtherPassageNotReused()
+    {
+        _state.Persist(Source.StateKey, new Source.SavedSource(7, OneView(7)));
+        Returns(8, OneView(8));
+
+        var cut = Render<Source>(p => p.Add(s => s.PassageId, "8"));
+
+        cut.Find("mark").TextContent.Should().Be("Cited 8.");
+    }
+
+    [Fact]
+    public void LoadedSourceIsSaved()
+    {
+        var view = OneView(9);
+        Returns(9, view);
+        Render<Source>(p => p.Add(s => s.PassageId, "9"));
+
+        _state.TriggerOnPersisting();
+
+        // Round-trips through JSON, so the restored view matches what was loaded.
+        _state.TryTake<Source.SavedSource>(Source.StateKey, out var saved).Should().BeTrue();
+        saved.Should().BeEquivalentTo(new Source.SavedSource(9, view));
+    }
+
+    [Fact]
+    public void FailedSourceNotSaved()
+    {
+        _library.Setup(l => l.GetSourceAsync(9, It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException(Sentinel));
+        Render<Source>(p => p.Add(s => s.PassageId, "9")).Find("[data-testid=load-error]");
+
+        _state.TriggerOnPersisting();
+
+        _state.TryTake<Source.SavedSource>(Source.StateKey, out _).Should().BeFalse();
     }
 
     private void At(string relative)

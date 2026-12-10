@@ -8,7 +8,11 @@ namespace ProMoq.Web.Components.Pages;
 /// <summary>Past attempts (S5.1.1 AC3): submitted attempts with date and score, each linking to its review.</summary>
 public sealed partial class Results : IDisposable
 {
+    /// <summary>Key for the list handed from the prerender to the interactive circuit.</summary>
+    public const string StateKey = "promoq-results";
+
     private readonly CancellationTokenSource _disposed = new();
+    private PersistingComponentStateSubscription _persisting;
     private LoadState _state = LoadState.Loading;
     private IReadOnlyList<AttemptSummary> _attempts = [];
     private IQueryable<AttemptSummary> _rows = Enumerable.Empty<AttemptSummary>().AsQueryable();
@@ -19,7 +23,39 @@ public sealed partial class Results : IDisposable
 
     [Inject] private ILogger<Results> Logger { get; set; } = default!;
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    [Inject] private PersistentComponentState AppState { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Prerendering loads the list once; the circuit reuses it instead of loading (and flashing "Loading") again.
+        _persisting = AppState.RegisterOnPersisting(PersistAsync);
+        if (AppState.TryTakeFromJson<AttemptSummary[]>(StateKey, out var restored) && restored is not null)
+        {
+            Show(restored);
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private Task PersistAsync()
+    {
+        // Only a finished load is handed over; a failed or unfinished one loads again on the circuit.
+        if (_state == LoadState.Loaded)
+        {
+            AppState.PersistAsJson(StateKey, _attempts);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void Show(IReadOnlyList<AttemptSummary> attempts)
+    {
+        _attempts = attempts;
+        // One queryable per load, so the grid doesn't see new items (and refresh) on every render.
+        _rows = _attempts.AsQueryable();
+        _state = LoadState.Loaded;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -52,10 +88,7 @@ public sealed partial class Results : IDisposable
         _attempts = [];
         try
         {
-            _attempts = await AttemptReview.ListAsync(_disposed.Token);
-            // One queryable per load, so the grid doesn't see new items (and refresh) on every render.
-            _rows = _attempts.AsQueryable();
-            _state = LoadState.Loaded;
+            Show(await AttemptReview.ListAsync(_disposed.Token));
         }
         catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
         {
@@ -68,7 +101,11 @@ public sealed partial class Results : IDisposable
         }
     }
 
-    public void Dispose() => _disposed.Cancel();
+    public void Dispose()
+    {
+        _persisting.Dispose();
+        _disposed.Cancel();
+    }
 
     private enum LoadState
     {

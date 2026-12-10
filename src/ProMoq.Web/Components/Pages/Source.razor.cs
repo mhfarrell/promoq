@@ -10,7 +10,12 @@ namespace ProMoq.Web.Components.Pages;
 /// <summary>Source passage view (S2.2.3): the passage highlighted among the other passages on its page.</summary>
 public sealed partial class Source : IDisposable
 {
+    /// <summary>Key for the passage handed from the prerender to the interactive circuit.</summary>
+    public const string StateKey = "promoq-source";
+
     private CancellationTokenSource? _loading;
+    private PersistingComponentStateSubscription _persisting;
+    private SavedSource? _finished;
     private LoadState _state = LoadState.Loading;
     private SourcePassageView? _view;
     private IReadOnlyList<PagePassage> _passages = [];
@@ -21,6 +26,8 @@ public sealed partial class Source : IDisposable
     [Inject] private IDocumentLibrary DocumentLibrary { get; set; } = default!;
 
     [Inject] private ILogger<Source> Logger { get; set; } = default!;
+
+    [Inject] private PersistentComponentState AppState { get; set; } = default!;
 
     /// <summary>Raw route value; anything that isn't a positive whole number is treated as not found.</summary>
     [Parameter] public string? PassageId { get; set; }
@@ -37,6 +44,8 @@ public sealed partial class Source : IDisposable
     private string? BackHref { get; set; }
 
     private string? BackText { get; set; }
+
+    protected override void OnInitialized() => _persisting = AppState.RegisterOnPersisting(PersistAsync);
 
     // Parameters, not init: navigating from one source to another reuses this instance.
     protected override async Task OnParametersSetAsync()
@@ -86,10 +95,19 @@ public sealed partial class Source : IDisposable
         var loading = _loading = new CancellationTokenSource();
         _view = null;
         _passages = [];
+        _finished = null;
 
         if (!long.TryParse(PassageId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
         {
             _state = LoadState.NotFound;
+            return;
+        }
+
+        // Prerendering loaded this passage already: the circuit reuses it instead of loading again.
+        // Taken only once, and the saved value names its passage, so another ID (or a retry) loads as normal.
+        if (AppState.TryTakeFromJson<SavedSource>(StateKey, out var saved) && saved?.PassageId == id)
+        {
+            Show(id, saved.View);
             return;
         }
 
@@ -102,9 +120,7 @@ public sealed partial class Source : IDisposable
                 return;
             }
 
-            _view = view;
-            _passages = view?.PagePassages.OrderBy(p => p.Position).ToList() ?? [];
-            _state = view is null ? LoadState.NotFound : LoadState.Loaded;
+            Show(id, view);
         }
         catch (OperationCanceledException) when (loading.IsCancellationRequested)
         {
@@ -123,7 +139,34 @@ public sealed partial class Source : IDisposable
         }
     }
 
-    public void Dispose() => _loading?.Cancel();
+    /// <summary>Shows a loaded (or restored) passage; null means it was not found.</summary>
+    private void Show(long passageId, SourcePassageView? view)
+    {
+        _view = view;
+        _passages = view?.PagePassages.OrderBy(p => p.Position).ToList() ?? [];
+        _state = view is null ? LoadState.NotFound : LoadState.Loaded;
+        _finished = new SavedSource(passageId, view);
+    }
+
+    private Task PersistAsync()
+    {
+        // Only a finished outcome (found or not found) is handed over; an error loads again on the circuit.
+        if (_finished is not null && _state is LoadState.Loaded or LoadState.NotFound)
+        {
+            AppState.PersistAsJson(StateKey, _finished);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        _persisting.Dispose();
+        _loading?.Cancel();
+    }
+
+    /// <summary>What the prerender hands the circuit: the passage ID and its view (null when not found).</summary>
+    public sealed record SavedSource(long PassageId, SourcePassageView? View);
 
     private enum LoadState
     {
