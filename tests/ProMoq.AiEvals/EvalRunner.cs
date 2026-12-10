@@ -17,9 +17,13 @@ namespace ProMoq.AiEvals;
 /// generate one mock and judge it, check S6.1.1 AC1, and only then upload the injection PDF, so its passages never
 /// reach the probes, the mock or the both-documents check. Once setup is done, the report is written whatever happens;
 /// a setup failure before the first provider call (Docker, host start or AI-config validation) writes no report.
+/// The report goes to <paramref name="reportDirectory"/>, by default <c>docs/evidence/ai-evals</c> under
+/// <paramref name="repoRoot"/>; the dry run passes a temp folder.
 /// </summary>
-public sealed class EvalRunner(AiEvalAppFactory factory, string repoRoot)
+public sealed class EvalRunner(AiEvalAppFactory factory, string repoRoot, string? reportDirectory = null)
 {
+    private readonly string _reportDirectory = reportDirectory ?? Path.Combine(repoRoot, EvalReportWriter.RelativeDirectory);
+
     public static readonly string GraysPath = Path.Combine("demo", "grays-1918-brachial-plexus.pdf");
 
     public static readonly string WikipediaPath = Path.Combine("demo", "wikipedia-brachial-plexus.pdf");
@@ -74,8 +78,7 @@ public sealed class EvalRunner(AiEvalAppFactory factory, string repoRoot)
             report.Usage[source] = factory.Meter.For(source);
         }
 
-        var reportPath = await EvalReportWriter.WriteAsync(
-            report, Path.Combine(repoRoot, EvalReportWriter.RelativeDirectory), CancellationToken.None);
+        var reportPath = await EvalReportWriter.WriteAsync(report, _reportDirectory, CancellationToken.None);
         return new EvalRun(report, reportPath, failure);
     }
 

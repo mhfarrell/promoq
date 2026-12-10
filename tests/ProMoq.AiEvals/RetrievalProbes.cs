@@ -17,9 +17,12 @@ public enum DemoDocument
 public sealed record RetrievalProbe(string Question, DemoDocument Document, IReadOnlyList<string> Terms);
 
 /// <summary>
-/// The probes, written from the content of Gray's Anatomy (1918) and the Wikipedia "Brachial plexus" article. Their
-/// terms were not tested against the committed PDFs (they were made on another branch at the same time): if a probe
-/// misses on the first real run, check its terms against the extracted text before reading it as a retrieval failure.
+/// The probes, written from the content of Gray's Anatomy (1918) and the Wikipedia "Brachial plexus" article. A free
+/// self-test (<c>SelfTests.ProbeTests</c>) runs both committed PDFs through the app's extractor, cleaner and chunker and
+/// checks that every probe matches at least one passage of its expected document, so no probe is dead before a paid
+/// run. The self-test proves a match exists, not that it answers the question: the Wikipedia text never says "Erb's
+/// palsy" (its one "Erb" is "Erb's point", in a passage on sports injuries), so the birth-injury probe uses the text's
+/// own "shoulder dystocia" and "obstetric" wording, which only the birth-injury passage holds.
 /// </summary>
 public static class RetrievalProbes
 {
@@ -29,7 +32,7 @@ public static class RetrievalProbes
         new("Which spinal nerves unite to form the brachial plexus?", DemoDocument.Grays, ["cervical", "thoracic", "plexus"]),
         new("Which nerve supplies the deltoid muscle?", DemoDocument.Grays, ["axillary", "delto"]),
         new("Which nerve supplies the serratus anterior muscle?", DemoDocument.Wikipedia, ["long thoracic", "serratus"]),
-        new("What is Erb's palsy and which part of the plexus is injured?", DemoDocument.Wikipedia, ["erb"]),
+        new("Which birth injury can damage the brachial plexus?", DemoDocument.Wikipedia, ["shoulder dystocia", "obstetric"]),
     ];
 }
 

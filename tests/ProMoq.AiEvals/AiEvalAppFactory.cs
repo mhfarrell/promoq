@@ -11,12 +11,44 @@ using Testcontainers.PostgreSql;
 namespace ProMoq.AiEvals;
 
 /// <summary>
-/// The real app with the real providers (Claude, Voyage AI) on a throwaway pgvector Postgres, like the integration
-/// tests' <c>PostgresAppFactory</c>. Adds a token meter on both providers' HTTP clients and registers the judge. Only
-/// ever created after <see cref="AiEvalGate"/> opened.
+/// The real app on a throwaway pgvector Postgres, like the integration tests' <c>PostgresAppFactory</c>. Adds a token
+/// meter on both providers' HTTP clients and registers the judge. The public constructor uses the real providers
+/// (Claude, Voyage AI, <see cref="AnthropicJudgeModel"/>) and is only created after <see cref="AiEvalGate"/> opened;
+/// <see cref="ForDryRun"/> uses the Fake providers and a given judge, with no keys, so the orchestration can run free.
 /// </summary>
-public sealed class AiEvalAppFactory(AiEvalKeys keys) : WebApplicationFactory<Program>
+public sealed class AiEvalAppFactory : WebApplicationFactory<Program>
 {
+    private readonly AiEvalKeys _keys;
+    private readonly string _llmProvider;
+    private readonly string _embeddingProvider;
+    private readonly IJudgeModel? _judgeModel;
+
+    /// <summary>The paid run: Claude, Voyage AI and the Claude judge, with the gate's keys.</summary>
+    public AiEvalAppFactory(AiEvalKeys keys)
+        : this(keys, AiProviderNames.Anthropic, AiProviderNames.Voyage, judgeModel: null)
+    {
+    }
+
+    private AiEvalAppFactory(AiEvalKeys keys, string llmProvider, string embeddingProvider, IJudgeModel? judgeModel)
+    {
+        _keys = keys;
+        _llmProvider = llmProvider;
+        _embeddingProvider = embeddingProvider;
+        _judgeModel = judgeModel;
+    }
+
+    /// <summary>
+    /// The free dry run: both providers Fake, no keys, no environment overrides, and <paramref name="judgeModel"/> in
+    /// place of the Claude judge. Nothing it does can reach a paid API.
+    /// </summary>
+    public static AiEvalAppFactory ForDryRun(IJudgeModel judgeModel)
+    {
+        ArgumentNullException.ThrowIfNull(judgeModel);
+        return new AiEvalAppFactory(new AiEvalKeys(null, null), AiProviderNames.Fake, AiProviderNames.Fake, judgeModel);
+    }
+
+    private bool IsDryRun => _judgeModel is not null;
+
     /// <summary>Optional overrides read from the environment, with the names compose.yaml and the README use.</summary>
     private static readonly (string Variable, string Setting)[] Optional =
     [
@@ -45,30 +77,41 @@ public sealed class AiEvalAppFactory(AiEvalKeys keys) : WebApplicationFactory<Pr
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString());
-        builder.UseSetting("Llm:Provider", AiProviderNames.Anthropic);
-        builder.UseSetting("Llm:ApiKey", keys.LlmApiKey);
-        builder.UseSetting("Embedding:Provider", AiProviderNames.Voyage);
-        builder.UseSetting("Embedding:ApiKey", keys.VoyageApiKey);
+        builder.UseSetting("Llm:Provider", _llmProvider);
+        builder.UseSetting("Embedding:Provider", _embeddingProvider);
         builder.UseSetting("Documents:UploadDirectory", UploadDirectory);
-        foreach (var (variable, setting) in Optional)
+        if (!IsDryRun)
         {
-            var value = Environment.GetEnvironmentVariable(variable);
-            if (!string.IsNullOrWhiteSpace(value))
+            builder.UseSetting("Llm:ApiKey", _keys.LlmApiKey);
+            builder.UseSetting("Embedding:ApiKey", _keys.VoyageApiKey);
+            foreach (var (variable, setting) in Optional)
             {
-                builder.UseSetting(setting, value);
+                var value = Environment.GetEnvironmentVariable(variable);
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    builder.UseSetting(setting, value);
+                }
             }
         }
 
         builder.ConfigureTestServices(services =>
         {
             AddUsageMetering(services, Meter);
-            services.AddSingleton(sp =>
+            if (_judgeModel is not null)
             {
-                var llm = sp.GetRequiredService<IOptions<LlmOptions>>().Value;
-                var judgeModel = Environment.GetEnvironmentVariable(JudgeModelVariable);
-                return new JudgeSettings(llm.ApiKey!, string.IsNullOrWhiteSpace(judgeModel) ? llm.Model.Trim() : judgeModel.Trim());
-            });
-            services.AddSingleton<IJudgeModel, AnthropicJudgeModel>();
+                services.AddSingleton(_judgeModel);
+            }
+            else
+            {
+                services.AddSingleton(sp =>
+                {
+                    var llm = sp.GetRequiredService<IOptions<LlmOptions>>().Value;
+                    var judgeModel = Environment.GetEnvironmentVariable(JudgeModelVariable);
+                    return new JudgeSettings(llm.ApiKey!, string.IsNullOrWhiteSpace(judgeModel) ? llm.Model.Trim() : judgeModel.Trim());
+                });
+                services.AddSingleton<IJudgeModel, AnthropicJudgeModel>();
+            }
+
             services.AddSingleton<ClaudeJudge>();
         });
     }
