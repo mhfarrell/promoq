@@ -149,6 +149,7 @@ As a student, I want to delete a document, so my library holds only what I'm stu
 - Given a mock that cited a deleted document's passages, when I open its review or one of those sources, then I see "source removed", not an error, and the score and answers are unchanged.
 - Given the document was already deleted (another tab, or twice), when delete runs, then it reports `DocumentMessages.AlreadyDeleted` and nothing fails.
 - Given New mock was open with the deleted document's passages counted, when I generate, then only remaining Ready documents are used.
+- *Known limitation (accepted, Matt, 10 Dec 2026):* deleting a document while a mock is generating from it can save questions whose sources show "source removed" straight away, or leave the mock Failed with the generic "none generated" reason.
 
 ---
 
