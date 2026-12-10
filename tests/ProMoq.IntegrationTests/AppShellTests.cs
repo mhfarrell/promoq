@@ -54,25 +54,22 @@ public partial class AppShellTests(PostgresAppFactory factory)
     public async Task S1_1_2_AC4_Given_a_keyboard_user_then_each_nav_link_has_a_visible_focus_style_in_the_served_CSS()
     {
         var html = await GetHtmlAsync("/");
-        var focusClasses = Anchors(MainNav(html))
-            .Select(a => ClassAttribute().Match(a.Tag).Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Where(c => c.StartsWith("focus-visible:", StringComparison.Ordinal)).ToHashSet())
-            .ToList();
-        focusClasses.Should().OnlyContain(set => set.SetEquals(focusClasses[0]), "every link has the same focus style");
-        focusClasses[0].Should().Contain(["focus-visible:outline-solid", "focus-visible:outline-2"]);
-
-        var cssHref = StylesheetHrefs().Matches(html).Select(m => m.Groups[1].Value)
-            .Should().ContainSingle(href => href.StartsWith("css/app.", StringComparison.Ordinal), "App.razor links the Tailwind build").Subject;
+        Anchors(MainNav(html)).Should().NotBeEmpty().And.OnlyContain(a => a.Tag.Contains("nav-link"), "every nav link is styled by NavMenu.razor.css");
+        var hrefs = StylesheetHrefs().Matches(html).Select(m => m.Groups[1].Value).ToList();
         using var client = factory.CreateClient();
-        var css = await client.GetStringAsync(cssHref);
 
-        // Each focus class on the links has a :focus-visible rule in the stylesheet the page loads.
-        foreach (var cls in focusClasses[0])
-        {
-            var selector = "." + Regex.Replace(cls, @"[:\[\](),.#%]", @"\$0") + ":focus-visible";
-            css.Should().Contain(selector, $"the {cls} utility is built");
-        }
-        css.Should().MatchRegex(@"\.focus-visible\\:outline-solid:focus-visible\{[^}]*outline-style:solid");
+        // S6.3.1 moved the ring from per-link utilities to one global, unlayered a:focus-visible rule in app.css.
+        var cssHref = hrefs.Should().ContainSingle(href => href.StartsWith("css/app.", StringComparison.Ordinal), "App.razor links the Tailwind build").Subject;
+        var css = await client.GetStringAsync(cssHref);
+        css.Should().MatchRegex(@"(^|[}\s,])a:focus-visible\s*\{[^}]*outline:\s*2px\s+solid",
+            "the global link focus ring is built into the served CSS");
+
+        // Tailwind utilities are layered, so they can't beat that rule; the unlayered scoped NavMenu CSS can
+        // (its a.nav-link selectors are more specific), so it must never set an outline on the nav links.
+        var scopedHref = hrefs.Should().ContainSingle(href => href.Contains(".styles.css", StringComparison.Ordinal), "App.razor links the scoped CSS bundle").Subject;
+        var scoped = await client.GetStringAsync(scopedHref);
+        scoped.Should().Contain("a.nav-link");
+        scoped.Should().NotMatchRegex(@"a\.nav-link[^{]*\{[^}]*outline", "the nav's scoped CSS doesn't hide the focus ring");
     }
 
     private async Task<string> GetHtmlAsync(string path)
