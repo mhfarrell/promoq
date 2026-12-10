@@ -59,6 +59,7 @@ public sealed class DeleteDialogKeyboardTests : AppPageTest
         await Expect(delete).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Enter");
         await Expect(Page.GetByTestId("delete-name")).ToHaveTextAsync(name);
+        await Expect(Page.GetByTestId("cancel-delete")).ToBeVisibleAsync();
         return delete;
     }
 }

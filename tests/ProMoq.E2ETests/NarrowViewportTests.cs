@@ -41,7 +41,7 @@ public sealed class NarrowViewportTests : AppPageTest
     {
         await GotoInteractiveAsync("results");
 
-        await Expect(Page.GetByTestId("attempt")).ToHaveCountAsync(1);
+        await Expect(Page.GetByTestId("attempt")).ToBeVisibleAsync();
         (await HorizontalOverflowAsync()).Should().BeLessThanOrEqualTo(0);
     }
 
@@ -52,7 +52,10 @@ public sealed class NarrowViewportTests : AppPageTest
         var question = Page.GetByTestId("review-question").First;
         await question.Locator("summary").ClickAsync();
 
-        await Expect(question.GetByTestId("source-doc").First).ToHaveTextAsync(LongName);
+        await Expect(question.Locator("details")).ToHaveJSPropertyAsync("open", true);
+        var sourceDoc = question.GetByTestId("source-doc").First;
+        await Expect(sourceDoc).ToBeVisibleAsync();
+        await Expect(sourceDoc).ToHaveTextAsync(LongName);
         (await HorizontalOverflowAsync()).Should().BeLessThanOrEqualTo(0);
     }
 

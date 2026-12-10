@@ -19,8 +19,9 @@ public abstract class AppPageTest : PageTest
 {
     private static readonly TimeSpan SeedTimeout = TimeSpan.FromSeconds(60);
 
-    // Counts render-batch frames from the Blazor circuit's socket, after its own handler has run (setTimeout 0).
-    // Registered before any page script, so it wraps the WebSocket blazor.web.js opens.
+    // Counts render batches (binary frames invoking JS.RenderBatch) from the Blazor circuit's socket, after the circuit's
+    // own handler has applied them (setTimeout 0). Registered before any page script, so it wraps the WebSocket
+    // blazor.web.js opens.
     private const string CircuitProbe = """
         (() => {
           window.__promoqFrames = 0;
@@ -30,7 +31,9 @@ public abstract class AppPageTest : PageTest
               super(...args);
               if (String(args[0]).includes('_blazor')) {
                 this.addEventListener('message', e => {
-                  if (typeof e.data !== 'string') { setTimeout(() => { window.__promoqFrames++; }, 0); }
+                  if (e.data instanceof ArrayBuffer && new TextDecoder().decode(e.data).includes('JS.RenderBatch')) {
+                    setTimeout(() => { window.__promoqFrames++; }, 0);
+                  }
                 });
               }
             }
@@ -65,7 +68,7 @@ public abstract class AppPageTest : PageTest
     /// <summary>Data a fixture needs before its tests, created through the app's services (not under test).</summary>
     protected virtual Task SeedAsync() => Task.CompletedTask;
 
-    /// <summary>A full page load that returns once the interactive circuit has sent its first render.</summary>
+    /// <summary>A full page load that returns once the interactive circuit has applied its first render batch.</summary>
     protected async Task GotoInteractiveAsync(string relativeUrl)
     {
         await Page.GotoAsync(relativeUrl);

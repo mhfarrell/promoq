@@ -35,7 +35,7 @@ Set `HEADED=1` to watch the browser, or `BROWSER=firefox` / `webkit` after insta
   passage's nearest neighbour is its twin in the other document, and every question cites both documents.
 - **Seeded randomness:** `IRandomSource` is replaced with a fixed seed, so seed picks and option orders repeat.
 - **Interactivity:** pages prerender, and a click before the Blazor circuit is up is lost. Every full page load goes
-  through `GotoInteractiveAsync`, which waits for the circuit's first render frame. Uploads also wait until the
+  through `GotoInteractiveAsync`, which waits until the circuit has applied its first render batch (a `JS.RenderBatch` frame on the `_blazor` socket). Uploads also wait until the
   `InputFile` is wired to the circuit.
 - **No sleeps for page state:** Playwright's `Expect(...)` auto-waits. Only seeding through the app's services polls
   (document processing, mock generation), with a deadline.

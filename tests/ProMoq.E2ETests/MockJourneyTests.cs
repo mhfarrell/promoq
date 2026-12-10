@@ -30,6 +30,7 @@ public sealed class MockJourneyTests : AppPageTest
 
         await GotoInteractiveAsync("mocks/new");
         await Page.GetByLabel("Number of questions").FillAsync(QuestionCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // Fluent buttons (fluent-button web components) aren't found by GetByRole(Button, Name), tried here; use test ids.
         await Page.GetByTestId("generate").ClickAsync();
         var start = Page.GetByTestId("start-link");
         await Expect(start).ToBeVisibleAsync(new() { Timeout = (float)Background.TotalMilliseconds });
