@@ -149,5 +149,5 @@ Nothing critical, high or behaviour-changing medium. F5 was labelled medium by t
   - The announcer check was negative-only. It now asserts the announcer is empty after the delete.
 - **Deferred, recorded in `HANDOFF.md` item 3:**
   - F2: a stale poll can show the deleted row for one more refresh.
-  - C1: deleting during generation (Matt to decide).
+  - C1: deleting during generation. Accepted as a known limitation (Matt, 10 Dec 2026).
   - C2: dialog keyboard path in the E2E test.
