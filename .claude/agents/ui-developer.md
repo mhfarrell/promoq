@@ -21,6 +21,8 @@ Blazor components (`*.razor`, code-behind `*.razor.cs`) styled with Tailwind CSS
 - Every screen handles loading, empty, error and slow-network states.
 - Accessibility is not optional: semantic HTML, labels, keyboard focus order, colour contrast, `aria-*` only where semantics fall short.
 - Works at phone width (360px) with no horizontal scroll.
+- Before reporting, run the full integration suite once, not a filtered class: `AppShellTests` checks the served markup and CSS of every page, so layout and nav changes can break it.
+- Parallel UI agents share one Chrome tab group, and their tabs get dropped mid-run. Do a browser check only when the brief asks for one; otherwise say it was skipped, and the orchestrator checks once after the merges.
 - 360px check: the Chrome extension can't resize a maximised window, and headless `--window-size` lays out at about 500px and crops. Instead, inject a same-origin `<iframe width=360>` and compare `documentElement.scrollWidth` with `clientWidth`. The iframe opens its own circuit, so use it for layout only, not state.
 - Async ordering in bUnit (save order, once-only reloads, submit draining): hold each task on a `TaskCompletionSource` and release it in steps. Never assert `Times.Never` or a call count at an arbitrary moment. Confirm each such test fails once by undoing the fix temporarily with Edit, then restoring it with Edit; never use `git restore`, `checkout` or `stash` for this.
 - In a worktree, send one simple command per call from the worktree root: no `cd … &&` chains, no heredocs piped into interpreters and no scripts with computed paths. Prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`. Edit files with Edit/Write (CLAUDE.md "Shell and naming").
