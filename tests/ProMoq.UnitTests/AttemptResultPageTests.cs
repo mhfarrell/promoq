@@ -1,11 +1,13 @@
 using AngleSharp.Dom;
 using Bunit;
+using Bunit.TestDoubles;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Moq;
 using ProMoq.Web.Components.Pages;
+using ProMoq.Web.Components.Shared;
 using ProMoq.Web.Exams;
 
 namespace ProMoq.UnitTests;
@@ -15,6 +17,7 @@ public sealed class AttemptResultPageTests : BunitContext
 {
     private const string Sentinel = "SENTINEL-do-not-leak-4b7d";
 
+    private readonly BunitPersistentComponentState _state;
     private readonly Mock<IAttemptReview> _review = new(MockBehavior.Strict);
     private readonly Guid _attemptId = Guid.NewGuid();
 
@@ -22,6 +25,7 @@ public sealed class AttemptResultPageTests : BunitContext
     {
         Services.AddFluentUIComponents();
         Services.AddLogging();
+        _state = AddBunitPersistentComponentState();
         Services.AddSingleton(_review.Object);
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("Server", isInteractive: true));
@@ -351,6 +355,92 @@ public sealed class AttemptResultPageTests : BunitContext
         JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<ElementReference>()
             .Which.Id.Should().NotBeNullOrEmpty();
         cut.FindAll("summary").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void PrerenderReviewReused()
+    {
+        // Prerender double load: the strict mock has no setup, so a second load would show the error state.
+        _state.Persist(AttemptResult.StateKey, new AttemptResult.SavedReview(_attemptId,
+            FoundResult(_attemptId, new AttemptScore(1, 2), Question(1, 0, 0), Question(2, 1, 0))));
+
+        var cut = RenderPage();
+
+        cut.Find("[data-testid=score]").TextContent.Should().Be("Score: 1 / 2 (50%)");
+        Questions(cut).Should().HaveCount(2);
+        cut.FindAll("[data-testid=load-error]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void RestoredReturnOpens()
+    {
+        // The prerender never sees "#question-n", so a restored review must still open and focus that question.
+        _state.Persist(AttemptResult.StateKey, new AttemptResult.SavedReview(_attemptId,
+            FoundResult(_attemptId, new AttemptScore(1, 2), Question(1, 0, 0), Question(2, 1, 0))));
+        At($"results/{_attemptId:D}#question-2");
+
+        var cut = RenderPage();
+
+        Questions(cut).Select(q => q.QuerySelector("details")!.HasAttribute("open")).Should().Equal(false, true);
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<ElementReference>()
+            .Which.Id.Should().Be(Questions(cut)[1].QuerySelector("summary")!.GetAttribute("blazor:elementReference"));
+    }
+
+    [Fact]
+    public void OtherAttemptNotReused()
+    {
+        var other = Guid.NewGuid();
+        _state.Persist(AttemptResult.StateKey, new AttemptResult.SavedReview(other,
+            FoundResult(other, new AttemptScore(0, 1), Question(1, 1, 0))));
+        Found(new AttemptScore(2, 2), Question(1, 0, 0), Question(2, 1, 1));
+
+        var cut = RenderPage();
+
+        // Saved state for another attempt is ignored: this attempt loads from the service.
+        cut.Find("[data-testid=score]").TextContent.Should().Be("Score: 2 / 2 (100%)");
+    }
+
+    [Theory]
+    [InlineData(AttemptReviewStatus.Found)]
+    [InlineData(AttemptReviewStatus.NotSubmitted)]
+    public void FinishedReviewIsSaved(AttemptReviewStatus status)
+    {
+        var result = status == AttemptReviewStatus.Found
+            ? FoundResult(_attemptId, new AttemptScore(1, 1), Question(1, 0, 0, Source(5, "a.pdf", 2, "Text.")))
+            : AttemptReviewResult.NotSubmitted;
+        Returns(result);
+        RenderPage();
+
+        _state.TriggerOnPersisting();
+
+        // Round-trips through JSON, so the restored review matches what was loaded.
+        _state.TryTake<AttemptResult.SavedReview>(AttemptResult.StateKey, out var saved).Should().BeTrue();
+        saved!.AttemptId.Should().Be(_attemptId);
+        saved.Result.Should().BeEquivalentTo(result);
+    }
+
+    [Fact]
+    public void FailedReviewNotSaved()
+    {
+        _review.Setup(r => r.GetAsync(_attemptId, It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException(Sentinel));
+        RenderPage().Find("[data-testid=load-error]");
+
+        _state.TriggerOnPersisting();
+
+        _state.TryTake<AttemptResult.SavedReview>(AttemptResult.StateKey, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void LargeReviewNotSaved()
+    {
+        // Over the handoff budget (counted in UTF-8 bytes, so non-ASCII text counts in full): loads again instead.
+        var question = Question(1, 0, 0) with { Explanation = new string('é', PrerenderHandoff.MaxBytes / 2 + 1) };
+        Returns(FoundResult(_attemptId, new AttemptScore(1, 1), question));
+        RenderPage().Find("[data-testid=score]");
+
+        _state.TriggerOnPersisting();
+
+        _state.TryTake<AttemptResult.SavedReview>(AttemptResult.StateKey, out _).Should().BeFalse();
     }
 
     private void At(string relative)
