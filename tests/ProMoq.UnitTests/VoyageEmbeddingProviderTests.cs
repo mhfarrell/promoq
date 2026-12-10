@@ -34,6 +34,10 @@ public class VoyageEmbeddingProviderTests
     private const string NoPaymentMethodBody =
         "{\"detail\":\"You have not yet added your payment method in the billing page and will have reduced rate limits of 3 RPM and 10K TPM.\"}";
 
+    // A payment-method 429 that states no RPM or TPM figures (made up, to exercise the lowest-published fallback).
+    private const string NoPaymentFiguresBody =
+        "{\"detail\":\"You have not yet added your payment method in the billing page and will have reduced rate limits.\"}";
+
     // A 429 that states limits without mentioning a payment method (made up: Voyage's other wording isn't known).
     private const string StatedLimitsBody =
         "{\"detail\":\"Rate limit reached: this organization may send 3 RPM and 10K TPM.\"}";
@@ -338,6 +342,7 @@ public class VoyageEmbeddingProviderTests
 
         var thrown = (await act.Should().ThrowAsync<EmbeddingRateLimitedException>()).Which;
         thrown.NoPaymentMethod.Should().BeTrue();
+        thrown.FailedFast.Should().BeTrue();
         thrown.Message.Should().Contain("payment method", "Voyage's text is kept for the logs");
         _requests.Should().ContainSingle("it fails at the first 429");
         _time.Delays.Should().BeEmpty();
@@ -356,6 +361,53 @@ public class VoyageEmbeddingProviderTests
         RespondWith(_ => Status(HttpStatusCode.TooManyRequests, body: NoPaymentMethodBody), EmbeddingsFor);
 
         var vectors = await Create(o => { o.RequestsPerMinute = requestsPerMinute; o.TokensPerMinute = tokensPerMinute; })
+            .EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
+
+        vectors.Should().ContainSingle();
+        _requests.Should().HaveCount(2);
+        _time.Delays.Should().Equal(TimeSpan.FromSeconds(2));
+    }
+
+    [Fact]
+    [Trait("Story", "S2.2.4 AC2 AC3")]
+    public async Task S2_2_4_AC2_Slow_no_payment()
+    {
+        // Pacing already within the stated limits, but the payment-method 429 never stops: the window runs out.
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, body: NoPaymentMethodBody));
+
+        var act = () => Create(o => { o.RequestsPerMinute = 3; o.TokensPerMinute = 10_000; o.RateLimitWaitMinutes = 1; })
+            .EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
+
+        var thrown = (await act.Should().ThrowAsync<EmbeddingRateLimitedException>()).Which;
+        thrown.NoPaymentMethod.Should().BeTrue();
+        thrown.FailedFast.Should().BeFalse();
+        _requests.Should().HaveCountGreaterThan(1, "the 429s were waited out first");
+    }
+
+    [Fact]
+    [Trait("Story", "S2.2.4 AC3")]
+    public async Task S2_2_4_AC3_Unstated_fails_fast()
+    {
+        // No figures stated: default pacing is compared with Voyage's lowest published limits, and is above them.
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, body: NoPaymentFiguresBody), EmbeddingsFor);
+
+        var act = () => Create().EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
+
+        var thrown = (await act.Should().ThrowAsync<EmbeddingRateLimitedException>()).Which;
+        thrown.NoPaymentMethod.Should().BeTrue();
+        thrown.FailedFast.Should().BeTrue();
+        _requests.Should().ContainSingle();
+        _time.Delays.Should().BeEmpty();
+    }
+
+    [Fact]
+    [Trait("Story", "S2.2.4 AC3")]
+    public async Task S2_2_4_AC3_Unstated_low_waits()
+    {
+        // No figures stated, and pacing at Voyage's lowest published limits: the 429 is waited out.
+        RespondWith(_ => Status(HttpStatusCode.TooManyRequests, body: NoPaymentFiguresBody), EmbeddingsFor);
+
+        var vectors = await Create(o => { o.RequestsPerMinute = 3; o.TokensPerMinute = 10_000; })
             .EmbedAsync(Texts(1), EmbeddingInputType.Document, CancellationToken.None);
 
         vectors.Should().ContainSingle();

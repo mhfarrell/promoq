@@ -27,9 +27,19 @@ public static class DocumentMessages
     public const string RateLimited =
         "The embedding service kept rate-limiting this account, so no passages were kept. Please upload it again later.";
 
-    /// <summary>S2.2.4: Voyage's 429 said the account has no payment method (reduced limits).</summary>
+    /// <summary>
+    /// S2.2.4: Voyage's 429 said the account has no payment method (reduced limits), and the configured pacing is
+    /// above them, so it failed at once.
+    /// </summary>
     public const string NoPaymentMethod =
         "The embedding service is limiting this account because it has no payment method, so no passages were kept. Add one at dashboard.voyageai.com, or lower the Voyage pacing as the README describes, then upload it again.";
+
+    /// <summary>
+    /// S2.2.4: the pacing was already within the reduced limits, but 429s still went on for the whole window and at
+    /// least one said the account has no payment method. No advice to lower the pacing: it's already low.
+    /// </summary>
+    public const string NoPaymentMethodSlow =
+        "The embedding service kept limiting this account because it has no payment method, so no passages were kept. Add one at dashboard.voyageai.com, then upload it again.";
 
     /// <summary>S2.3.1: confirm prompt; the name is shown separately, as plain text.</summary>
     public const string DeleteConfirm =

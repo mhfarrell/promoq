@@ -131,12 +131,40 @@ public class RateLimitTests(PostgresAppFactory factory)
         string.Join(Environment.NewLine, logs.Entries).Should().NotContain(_apiKey);
     }
 
+    [Fact]
+    [Trait("Story", "S2.2.4 AC2 AC3")]
+    public async Task S2_2_4_AC2_Slow_no_payment()
+    {
+        // Pacing already at the stated 3 RPM / 10K TPM, so the payment-method 429s are waited out until the window ends.
+        var voyage = new StubVoyage(call => call >= 2 ? StubVoyage.RateLimited(body: NoPaymentMethodBody) : null);
+        using var host = WithVoyage(voyage, new InstantTimeProvider(), settings: new()
+        {
+            ["Embedding:RequestsPerMinute"] = "3",
+            ["Embedding:TokensPerMinute"] = "10000",
+            ["Embedding:RateLimitWaitMinutes"] = "1",
+        });
+
+        var id = await host.Services.UploadAcceptedAsync("slow-no-payment.pdf", DocumentTestSupport.ProsePdf(4, seed: 415));
+        var summary = await host.Services.WaitUntilDoneAsync(id);
+
+        summary.Status.Should().Be(DocumentStatus.Failed);
+        summary.FailureReason.Should().Be(DocumentMessages.NoPaymentMethodSlow).And.NotContain("pacing");
+        (await host.Services.PassagesAsync(id)).Should().BeEmpty();
+        voyage.Calls.Should().BeGreaterThan(2, "the 429s were waited out, not failed at once");
+    }
+
     /// <summary>A host on the real Voyage provider, with <paramref name="clock"/> driving its waits only (not the rest of the app).</summary>
-    private WebApplicationFactory<Program> WithVoyage(StubVoyage voyage, TimeProvider clock, CapturingLoggerProvider? logs = null) =>
+    private WebApplicationFactory<Program> WithVoyage(
+        StubVoyage voyage, TimeProvider clock, CapturingLoggerProvider? logs = null, Dictionary<string, string>? settings = null) =>
         factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("Embedding:Provider", "Voyage");
             builder.UseSetting("Embedding:ApiKey", _apiKey);
+            foreach (var (key, value) in settings ?? [])
+            {
+                builder.UseSetting(key, value);
+            }
+
             builder.ConfigureTestServices(services =>
             {
                 if (logs is not null)

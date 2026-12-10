@@ -19,11 +19,17 @@ public class EmbeddingProviderException(string message, Exception? innerExceptio
 /// payment method while the configured pacing is above its reduced limits, which fails at once. The message holds
 /// Voyage's own text, for the logs only: show users a fixed message instead. Not worth retrying.
 /// </summary>
-public sealed class EmbeddingRateLimitedException(bool noPaymentMethod, string message)
+public sealed class EmbeddingRateLimitedException(bool noPaymentMethod, string message, bool failedFast = false)
     : EmbeddingProviderException(message)
 {
     /// <summary>Voyage said the account has no payment method, so it runs on reduced limits.</summary>
     public bool NoPaymentMethod { get; } = noPaymentMethod;
+
+    /// <summary>
+    /// It failed at the first 429 (no payment method, configured pacing above the stated limits) rather than after
+    /// waiting out the whole window.
+    /// </summary>
+    public bool FailedFast { get; } = failedFast;
 }
 
 /// <summary>
@@ -259,7 +265,8 @@ public sealed partial class VoyageEmbeddingProvider : IEmbeddingProvider
                 noPaymentMethod: true,
                 string.Create(CultureInfo.InvariantCulture,
                     $"Voyage AI answered 429: the account has no payment method, and the configured pacing ({configuredRequests} requests and {configuredTokens} tokens a minute) is above its limits. {Excerpt(detail)}")
-                    .TrimEnd());
+                    .TrimEnd(),
+                failedFast: true);
         }
 
         var elapsed = streak.Record(_timeProvider.GetUtcNow(), detail);

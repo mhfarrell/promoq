@@ -58,12 +58,11 @@ public sealed partial class DocumentProcessor(
             // S2.2.4: 429s outlasted the window, or Voyage said the account has no payment method (fail fast).
             // Voyage's text is in the logged exception only.
             LogRateLimited(logger, ex, id);
-            await FailAsync(id, ex.NoPaymentMethod ? DocumentMessages.NoPaymentMethod : DocumentMessages.RateLimited);
+            await FailAsync(id, ReasonFor(ex));
         }
         catch (Exception ex)
         {
-            LogUnexpected(logger, ex, id);
-            await FailAsync(id, DocumentMessages.Unexpected);
+            LogUnexpected(logger, ex, id);            await FailAsync(id, DocumentMessages.Unexpected);
         }
         finally
         {
@@ -198,6 +197,18 @@ public sealed partial class DocumentProcessor(
             CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
     }
+
+    /// <summary>
+    /// S2.2.4: <see cref="DocumentMessages.NoPaymentMethod"/> when it failed fast (pacing above Voyage's reduced
+    /// limits), <see cref="DocumentMessages.NoPaymentMethodSlow"/> when the window ran out and a 429 in the streak
+    /// mentioned a payment method (the pacing is already low), otherwise <see cref="DocumentMessages.RateLimited"/>.
+    /// </summary>
+    private static string ReasonFor(EmbeddingRateLimitedException ex) => ex switch
+    {
+        { NoPaymentMethod: true, FailedFast: true } => DocumentMessages.NoPaymentMethod,
+        { NoPaymentMethod: true } => DocumentMessages.NoPaymentMethodSlow,
+        _ => DocumentMessages.RateLimited,
+    };
 
     private sealed record PassageDraft(int PageNumber, int Position, string Text);
 
