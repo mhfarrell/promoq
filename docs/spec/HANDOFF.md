@@ -1,6 +1,60 @@
-# Handoff: where ProMoq is (9 Dec 2026, end of day)
+# Handoff: where ProMoq is
 
 Read this first in a new session, then `docs/spec/BACKLOG.md` for the stories and `CLAUDE.md` for the rules.
+
+## Update (10 Dec 2026): E6 apart from CI
+**Merged to `dev` (each PR had an independent review):**
+
+| PR | What | Story |
+|---|---|---|
+| #32 | Licensed demo documents (`demo/`: a Gray's 1918 brachial plexus extract and the Wikipedia article as text only, with licences and rebuild scripts) | S6.1.1 |
+| #33 | Library restyle | S6.3.1 |
+| #34 | E5 follow-ups: prerender state handoff, capped at 12 KB under SignalR's 32 KB limit (bigger pages still load twice) | — |
+| #35 | AI eval suite: gated by `PROMOQ_RUN_AI_EVALS=1`, with a free Fake dry run; deep review plus a deep re-check | S6.2.4 |
+| #36 | Playwright E2E suite: 11 tests covering AC1/AC2, C2's keyboard path, 360px, and back from a source | S6.2.3 |
+
+A browser check on `dev` (port 8090, Fake providers) passed:
+- the Library restyle
+- the results table and review badges
+- "Back to question n", which reopens that question
+
+## Paused (Matt, 10 Dec 2026, before his interview): pick up here
+1. **PR #35 re-check fixes (do these first).**
+   - Matt merged #35 before these fixes, overriding the team lead's merge condition.
+   - Apply the team lead's re-check fix list with one fresh `tester` (opus medium):
+     - R1: unit-test `ContextPassagesAsync`
+     - RC2: interleave the context passages
+     - RC1: write context passages as `<context_passage>` with no id
+     - RC3 + R2: make the dry run assert that the 4 deterministic checks pass, and their `MinSample` values
+     - RC4: narrow a comment
+     - R3: correct the PR text
+   - Exact steps: "Re-check" section of `docs/evidence/reviews/2026-12-10-pr35-ai-evals.md`.
+   - No further review round under the cycle cap. Work on a new branch from `dev`.
+2. **H2: make the dry run prevent paid calls** by registering the Fakes and stub judge directly in `ForDryRun`. Deferred follow-ups: C5 (served models), C4 (seed-to-related probes), and C3 (an upper bound on probe matches). All are under E6 in `BACKLOG.md`.
+3. **The paid AI eval run (S6.2.4, and the proof of S6.1.1 AC1).**
+   - Matt approved one run, about 17–29 Claude calls.
+   - First the free dry run: `dotnet test tests/ProMoq.AiEvals --filter "FullyQualifiedName~DryRunTests"`.
+   - Then `PROMOQ_RUN_AI_EVALS=1 dotnet test tests/ProMoq.AiEvals --filter "FullyQualifiedName~AiEvalTests"`, with the keys in user-secrets.
+   - The report goes to `docs/evidence/ai-evals/`. S6.2.4 isn't done until it exists.
+4. **S6.2.5 CI:** Matt is doing it.
+   - When it lands, update CLAUDE.md's Delivery row.
+   - E2E needs `playwright.ps1 install chromium` and carries `[Category("E2E")]`.
+   - The AiEvals `DryRunTests` and the integration tests need Docker.
+5. **The prerender double load for large pages:**
+   - #34 hands over only state under 12 KB.
+   - Going further means raising the SignalR hub limit (a DoS trade-off) or handing over a server-side cache key. That's Matt's call.
+6. **NU1903:** a high-severity advisory on `Microsoft.Extensions.Validation` 10.0.15, from ASP.NET Core Forms. Bump it when a patch ships.
+7. **`Prep/GreysAnatomy.pdf`:** its author metadata holds Matt's name, and it's in a public repo. The `demo/` extract is clean.
+8. **Smaller follow-ups:**
+   - **From PR #27:** embedding resume, and the sticky 429 limits.
+   - **From PR #29:** the F2 stale row.
+   - **From the E2E review:** prove BackFromSource fails without its fix.
+   - **A `/learn` pass** on this session's digests.
+   - **The E6 build log** (`docs/evidence/E6_BUILD_LOG.md`) wasn't written. The review evidence for #35 is complete, and #32–#34 and #36 have their reviews recorded in the PR comments.
+
+---
+
+*Below: the 9 Dec 2026 handoff, kept for history.*
 
 ## State
 - **Branches:** `dev` is at `5e02ee8` with E1–E5 merged (PRs #7–#19), plus the setup PRs #20 and #21. `main` hasn't been updated: Matt merges `dev` into `main`.

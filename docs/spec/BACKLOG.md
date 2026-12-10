@@ -265,6 +265,20 @@ As a student, I want to jump from a question straight to the passages behind it,
 - **No resume for embedding:** a failure or a restart discards every passage an embedding run has saved, so a long upload starts again from page 1. Resuming from `PagesProcessed` is its own story.
 - **Stated limits are sticky:** limits stated in a 429 that doesn't mention a payment method become the pacer's ceiling until the app restarts, including the first RPM figure seen. Consider letting them expire after a long quiet period.
 
+*Follow-ups from the PR #35 re-check (AI eval suite, 10 Dec 2026). None is critical, high or behaviour-changing, so they're recorded to fix later, not blocking. Details: `docs/evidence/reviews/2026-12-10-pr35-ai-evals.md`, "Re-check".*
+- **R1 + R2 + RC3: the dry run checks too little.** Assert `MeetsThreshold` for Accuracy, Citations, Ambiguity and Injection, which are deterministic on the Fakes, and the `MinSample` values. Test what `ContextPassagesAsync` returns: no cited IDs, de-duplicated, at most 8. A Moq `IPassageRetriever` unit test is enough.
+- **RC1: drop the IDs from context passages.** Write them as `<context_passage>` with no `id`, so a judge that echoes one can't make the verdict ungraded.
+- **RC2: balance the context passages.** Interleave each cited passage's neighbours, round-robin, before `Take(8)`, so Gray's (with the lower IDs) doesn't crowd out the Wikipedia passages.
+- **H2: make the dry run prevent paid calls:** register the Fakes and stub judge directly in `ForDryRun`'s `ConfigureTestServices`, rather than only asserting after `RunAsync`.
+- **RC4: narrow the F6 comment** to `ToString` and interpolation, since `BeEquivalentTo` or a JSON dump still shows `ApiKey`.
+- **R3: correct the PR #35 text.** It says the fixes "were re-checked" before the re-check ran.
+- **Deferred by the first review:**
+  - C5: report the served model per source and the judge's effort.
+  - C4: seed-to-related retrieval probes.
+  - C3: an upper bound on the passages each probe matches.
+- **S6.2.4 stays open** until one paid run (approved by Matt, 10 Dec 2026) writes its report to `docs/evidence/ai-evals/`. Run the free dry run first, then `PROMOQ_RUN_AI_EVALS=1 dotnet test tests/ProMoq.AiEvals --filter "FullyQualifiedName~AiEvalTests"`. That run also proves S6.1.1 AC1, a question citing both demo documents.
+- **NU1903:** the build warns of a high-severity advisory on `Microsoft.Extensions.Validation` 10.0.15, which comes in through ASP.NET Core Forms. Bump it when the patched package ships.
+
 ### Feature F6.1: Demo data
 
 **S6.1.1: Licensed demo documents that overlap**

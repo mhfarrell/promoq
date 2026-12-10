@@ -3,6 +3,7 @@
     <Project Path="src/ProMoq.Web/ProMoq.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ProMoq.AiEvals/ProMoq.AiEvals.csproj" />
     <Project Path="tests/ProMoq.E2ETests/ProMoq.E2ETests.csproj" />
     <Project Path="tests/ProMoq.IntegrationTests/ProMoq.IntegrationTests.csproj" />
     <Project Path="tests/ProMoq.UnitTests/ProMoq.UnitTests.csproj" />
