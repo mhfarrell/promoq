@@ -141,4 +141,13 @@ Nothing critical, high or behaviour-changing medium. F5 was labelled medium by t
 7. **[low]** The sr-only status announcer in `Library.razor(.cs)` still lists a deleted document as "Ready". After a delete, remove the deleted document from the announcer's text, or rebuild that text from the refreshed list. Add a bUnit test.
 
 ## Outcome
-Pending: the fixes and their one re-check.
+- **Fix list (items 1–5 and 7):** applied in `724d7af..ff6096a` by a ui-developer (opus medium).
+  - Unit tests: 628 passed. `DocumentDeletionTests`: 8 passed.
+  - Three mutation checks each failed only on their own guarded line.
+- **One re-check** of the fix commit, by a fresh ui-developer (verdict: approve) and a fresh tester (verdict: approve with fixes). They raised two lows, both test-only, and fixed in the next commit with no further round:
+  - `Times.Never` on b's delete couldn't fail. Dropped; the `delete-name` assertion is the guard check.
+  - The announcer check was negative-only. It now asserts the announcer is empty after the delete.
+- **Deferred, recorded in `HANDOFF.md` item 3:**
+  - F2: a stale poll can show the deleted row for one more refresh.
+  - C1: deleting during generation (Matt to decide).
+  - C2: dialog keyboard path in the E2E test.
