@@ -11,7 +11,7 @@ Two licensed PDFs that describe the same anatomy, the brachial plexus, in differ
 
 - **Source:** Henry Gray, *Anatomy of the Human Body*, 20th edition, revised and edited by Warren H. Lewis, Lea & Febiger, Philadelphia, 1918. Section "The Brachial Plexus" in Neurology, "The Cervical Nerves".
 - **Licence:** public domain in the US (published 1918).
-- **Taken from:** a Word re-typeset of the 1918 text (`Prep/GreysAnatomy.pdf`), PDF pages 2538 to 2573: 36 pages, about 40,000 characters. That is printed pages 930 to 945 of the 1918 edition, from Fig. 807 ("Plan of brachial plexus") to the end of the deep branch of the radial nerve, where "The Thoracic Nerves" begins.
+- **Taken from:** a Word re-typeset of the 1918 text (`Prep/GreysAnatomy.pdf`), PDF pages 2538 to 2573: 36 pages, about 40,000 characters. That is printed pages 930 to 944 of the 1918 edition, from Fig. 807 ("Plan of brachial plexus") to the end of the deep branch of the radial nerve, where "The Thoracic Nerves" begins.
 - **What it covers:** roots, trunks, divisions and cords; the supraclavicular branches (dorsal scapular, long thoracic, suprascapular, nerve to the subclavius); and the infraclavicular branches (anterior thoracic, subscapular, thoracodorsal, axillary, musculocutaneous, medial cutaneous, median, ulnar and radial nerves). The range is longer than the planned 8 to 15 pages because the re-typeset pages are short, and a shorter cut would drop the median, ulnar and radial nerves.
 - **Changes made:** pages cut out unchanged; the source file's metadata (author, creator) replaced with the book's title and author. The re-typeset has OCR slips (for example "tiie" for "the"); they are left as they are.
 
@@ -34,9 +34,9 @@ Both documents describe the five roots (C5 to T1), the upper, middle and lower t
 
 ## How to demo
 
-1. Start the app with the real providers configured (see the root README).
-2. In **Library**, upload both PDFs and wait until both are ready.
-3. In **New mock**, pick both documents and generate a mock.
+1. Start the app with the real providers (`LLM_PROVIDER=Anthropic` and `EMBEDDING_PROVIDER=Voyage` with their keys; see the root README). With the default Fake providers the questions are canned, so they don't show the overlap.
+2. In **Library**, upload both PDFs and wait until both show Ready. New mock draws on every Ready document, so delete any others first.
+3. In **New mock**, choose the number of questions and select **Generate**.
 4. Sit it, submit, and open the review. Look for a question whose sources link to **both** documents, for example on the cords, the roots of the median nerve, or the muscles supplied by the musculocutaneous nerve. Open each source link to show the passage.
 
 ## Rebuilding the files
