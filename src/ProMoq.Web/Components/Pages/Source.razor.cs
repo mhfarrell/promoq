@@ -153,7 +153,7 @@ public sealed partial class Source : IDisposable
         // Only a finished outcome (found or not found) is handed over; an error loads again on the circuit.
         if (_finished is not null && _state is LoadState.Loaded or LoadState.NotFound)
         {
-            AppState.PersistAsJson(StateKey, _finished);
+            PrerenderHandoff.TryPersist(AppState, StateKey, _finished);
         }
 
         return Task.CompletedTask;

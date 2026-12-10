@@ -170,6 +170,19 @@ public sealed class ResultsPageTests : BunitContext
         _state.TryTake<AttemptSummary[]>(Results.StateKey, out _).Should().BeFalse();
     }
 
+    [Fact]
+    public void LargeListNotSaved()
+    {
+        // Over the handoff budget: the circuit-start message would be too big, so the list loads again instead.
+        Lists([.. Enumerable.Range(0, 200).Select(_ =>
+            new AttemptSummary(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UnixEpoch, new AttemptScore(1, 2)))]);
+        Render<Results>().FindAll("[data-testid=attempt]").Should().HaveCount(200);
+
+        _state.TriggerOnPersisting();
+
+        _state.TryTake<AttemptSummary[]>(Results.StateKey, out _).Should().BeFalse();
+    }
+
     private void Lists(params AttemptSummary[] attempts) =>
         _review.Setup(r => r.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync(attempts);
 }

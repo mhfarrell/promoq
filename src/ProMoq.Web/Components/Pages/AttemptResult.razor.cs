@@ -63,7 +63,7 @@ public sealed partial class AttemptResult : IDisposable
         // Only a finished outcome is handed over; an error or an unfinished load loads again on the circuit.
         if (_finished is not null && _loadedFor is { } attemptId)
         {
-            AppState.PersistAsJson(StateKey, new SavedReview(attemptId, _finished));
+            PrerenderHandoff.TryPersist(AppState, StateKey, new SavedReview(attemptId, _finished));
         }
 
         return Task.CompletedTask;

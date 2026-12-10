@@ -233,6 +233,52 @@ public class AttemptReviewTests(PostgresAppFactory factory)
         page.Should().NotContain("data-testid=\"back-to-question\"");
     }
 
+    [Fact]
+    [Trait("Story", "E5 follow-up: prerender")]
+    public async Task Prerender_state_is_capped()
+    {
+        var small = await SeedAttemptAsync(Start, 1, Question(0, 0), Question(1, 1));
+        var large = await SeedAttemptAsync(Start, 0, [.. Enumerable.Range(0, IMockGeneratorMax).Select(_ => Question(0, 1))]);
+        await InflateAsync(large.MockId);
+        using var client = factory.CreateClient();
+
+        var smallPage = await client.GetStringAsync("/" + ReviewText.ResultHref(small.AttemptId));
+        var largePage = await client.GetStringAsync("/" + ReviewText.ResultHref(large.AttemptId));
+
+        // The browser returns this state over SignalR when the circuit starts, capped at 32 KB by default: a
+        // 20-question review at maximum lengths (about 290 KB encoded) must not be handed over, or the circuit
+        // can't start. It still prerenders in full and loads again on the circuit.
+        StateLength(largePage).Should().BeLessThan(StateLength(smallPage), "the small review is handed over, the large one isn't");
+        StateLength(largePage).Should().BeLessThan(32 * 1024);
+        Regex.Matches(largePage, "data-testid=\"review-question\"").Should().HaveCount(IMockGeneratorMax);
+        StateLength(smallPage).Should().BeLessThan(32 * 1024);
+    }
+
+    private const int IMockGeneratorMax = ProMoq.Web.Mocks.IMockGenerator.MaxQuestions;
+
+    private static int StateLength(string page)
+    {
+        var match = Regex.Match(page, "<!--Blazor-Server-Component-State:(.*?)-->", RegexOptions.Singleline);
+        return match.Success ? match.Groups[1].Value.Length : -1;
+    }
+
+    /// <summary>Fills every question of a mock to the validator's maximum lengths.</summary>
+    private async Task InflateAsync(Guid mockId)
+    {
+        static string Text(int length) => string.Concat(Enumerable.Repeat("long text ", length / 10 + 1))[..length];
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        foreach (var question in await db.MockQuestions.Where(q => q.MockId == mockId).ToListAsync())
+        {
+            question.Stem = Text(ProMoq.Web.Mocks.QuestionValidator.MaxStemLength);
+            question.Options = [.. Enumerable.Range(0, 4).Select(_ => Text(ProMoq.Web.Mocks.QuestionValidator.MaxOptionLength))];
+            question.Explanation = Text(ProMoq.Web.Mocks.QuestionValidator.MaxExplanationLength);
+        }
+
+        await db.SaveChangesAsync();
+    }
+
     private static string StemOf(int number) => $"Review question {number}?";
 
     private static List<string> OptionsOf(int number) => [$"Delta {number}", $"Alpha {number}", $"Charlie {number}", $"Bravo {number}"];

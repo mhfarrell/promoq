@@ -43,7 +43,7 @@ public sealed partial class Results : IDisposable
         // Only a finished load is handed over; a failed or unfinished one loads again on the circuit.
         if (_state == LoadState.Loaded)
         {
-            AppState.PersistAsJson(StateKey, _attempts);
+            PrerenderHandoff.TryPersist(AppState, StateKey, _attempts);
         }
 
         return Task.CompletedTask;

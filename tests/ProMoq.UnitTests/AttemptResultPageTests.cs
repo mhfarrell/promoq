@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Moq;
 using ProMoq.Web.Components.Pages;
+using ProMoq.Web.Components.Shared;
 using ProMoq.Web.Exams;
 
 namespace ProMoq.UnitTests;
@@ -423,6 +424,19 @@ public sealed class AttemptResultPageTests : BunitContext
     {
         _review.Setup(r => r.GetAsync(_attemptId, It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException(Sentinel));
         RenderPage().Find("[data-testid=load-error]");
+
+        _state.TriggerOnPersisting();
+
+        _state.TryTake<AttemptResult.SavedReview>(AttemptResult.StateKey, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void LargeReviewNotSaved()
+    {
+        // Over the handoff budget (counted in UTF-8 bytes, so non-ASCII text counts in full): loads again instead.
+        var question = Question(1, 0, 0) with { Explanation = new string('é', PrerenderHandoff.MaxBytes / 2 + 1) };
+        Returns(FoundResult(_attemptId, new AttemptScore(1, 1), question));
+        RenderPage().Find("[data-testid=score]");
 
         _state.TriggerOnPersisting();
 

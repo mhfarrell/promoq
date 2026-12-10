@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Moq;
 using ProMoq.Web.Components.Pages;
+using ProMoq.Web.Components.Shared;
 using ProMoq.Web.Documents;
 
 namespace ProMoq.UnitTests;
@@ -320,6 +321,18 @@ public sealed class SourcePageTests : BunitContext
     {
         _library.Setup(l => l.GetSourceAsync(9, It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException(Sentinel));
         Render<Source>(p => p.Add(s => s.PassageId, "9")).Find("[data-testid=load-error]");
+
+        _state.TriggerOnPersisting();
+
+        _state.TryTake<Source.SavedSource>(Source.StateKey, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void LargeSourceNotSaved()
+    {
+        Returns(9, new SourcePassageView(9, Guid.NewGuid(), "doc.pdf", 1,
+            [new PagePassage(9, 0, new string('x', PrerenderHandoff.MaxBytes + 1), true)]));
+        Render<Source>(p => p.Add(s => s.PassageId, "9")).Find("mark");
 
         _state.TriggerOnPersisting();
 
