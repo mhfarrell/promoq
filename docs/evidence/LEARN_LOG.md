@@ -188,3 +188,37 @@ E5 used 11.26M in subagents, against 18.55M for E4. Both build agents stayed und
 **Review (PR #20):** one specialist review (fullstack), approve with fixes. One low, fixed with no further round: the proposal gave the wrong line count for production code (about 620, not 680). The reviewer's note was also applied: the page-check rule now names in-page not-found and error states, so it doesn't discourage asserting a real 404 for an unmatched route.
 
 **Applied after approval (Matt, 9 Dec 2026):** deep-review now sizes tester slices by UI and .NET lines only. Test, docs and Rest lines don't count (`deep-review/SKILL.md`).
+
+## 10 Dec 2026: hardening round (PRs #23–#29)
+
+Sessions covered:
+- `4ea217ec`: this round. Its digest was written partway through the session, at 01:05; the session itself ran to merge.
+- `1bf6d39d`: a short assessment chat with no subagents.
+- `880a8e02`: a resume of the session covered in the previous run. Only its delta is counted.
+
+### Tokens
+| Work | Agents | Input incl. cache | Output |
+|---|---|---|---|
+| `4ea217ec` main session (155 API calls) | — | 28.76M (28.27M cache read, 0.50M cache write) | 108k |
+| Builds: Voyage 429s (169 calls), deletion (152), UI results (129), UI mock flow (104), UI home (93), Claude errors (74) | 6 | 70.94M | 437k |
+| Reviews: 2 deep reviews (first pass, contrarian and team lead each), 5 specialist reviews, 5 re-check reviewers | 22 | 18.81M | 315k |
+| Review fix lists (fresh agents) | 3 | 4.80M | 35k |
+| **`4ea217ec` subagents, total** | 31 | **94.56M** | 786k |
+| `1bf6d39d` main | — | 1.56M | 10k |
+| `880a8e02` since the last run: main | — | +16.0M | +38k |
+| `880a8e02` since the last run: PR #20–#22 specialist reviews | 3 | 0.83M | 8k |
+
+The builds took 75% of the subagent tokens. Every build agent went past the roughly 50-call guide in `CLAUDE.md`. The two biggest (Voyage, deletion) were also resumed for merges and fix lists, adding about 40M between them.
+
+### Findings → fixes
+| # | Finding (evidence) | Fix | Where | Expected effect |
+|---|---|---|---|---|
+| 1 | Two build authors were resumed to apply review fix lists and merges. Resuming re-reads a 20M-token context on every call: the Voyage agent reached 20.8M over 169 calls, and the deletion agent 19.9M over 152. A fresh agent given the PR #27 re-check lows used 1.4M, and a fresh fixer for the PR #29 list used 1.9M (`4ea217ec`) | Route fixes to a fresh specialist briefed with the fix list or findings | `deep-review/SKILL.md`, `specialist-review/SKILL.md` | Fix rounds cost about 2M rather than a resumed 20M context |
+| 2 | Hand-made worktrees had no `node_modules`. Two agents found the folder missing before their first build. One built with `SkipTailwind=true` and then reported the served-CSS integration test as failing (`4ea217ec`, 4 instances). The build itself restores packages when they're missing | Note that the build restores `node_modules`, and never to skip Tailwind before the integration tests | `CLAUDE.md` Branching | No false served-CSS failures in new worktrees |
+| 3 | Merges chained after the checks command failed twice with "required status check expected" (the checks hadn't registered yet). One merge chained with a PR edit was blocked by `branch-guard` (`4ea217ec`, 3 errors) | Document the merge sequence: `checks --watch` (rerun if empty), then `gh pr merge` as its own command | `CLAUDE.md` Branching | No failed merge attempts |
+| 4 | PR #24's author ran only one integration class, which let a nav focus-style regression into `dev`. It surfaced two PRs later and needed its own PR (#28) and review (`4ea217ec`) | UI agents run the full integration suite once before reporting | `ui-developer.md` | Layout and nav regressions are caught in the PR that causes them |
+| 5 | Three parallel UI agents each did browser checks in the shared Chrome tab group. They hit 9 tab and navigation errors, which drove their call counts to 93–129 (`4ea217ec`) | Browser checks only when the brief asks; the orchestrator does one after the merges | `ui-developer.md` | Fewer calls per UI agent, and no tab-group collisions |
+
+**Review (PR #30):** one specialist review (fullstack), approve with fixes. Two lows, fixed with no further round:
+- The fresh-fixer rule now also covers specialist reviews and re-checks.
+- The worktree note had given the wrong cause: the build already runs `npm ci`. The failures came from `SkipTailwind`.
