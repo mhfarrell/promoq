@@ -53,9 +53,19 @@ public sealed record CheckResult(string Name, int Passed, int Total, double Thre
 public sealed record ProbeRow(string Question, DemoDocument Document, int? HitRank);
 
 /// <param name="Stem">Model text.</param>
+/// <param name="JudgeCorrect">Letters the judge finds correct from the cited passages alone, or "ungraded".</param>
+/// <param name="JudgeDefensible">Letters the judge finds defensible from any passage given, or "ungraded".</param>
 /// <param name="Reason">Model text (the judge's).</param>
 public sealed record JudgedRow(
-    int Number, string Stem, string Marked, string JudgeCorrect, bool Accurate, bool CitationsValid, bool Unambiguous, string? Reason);
+    int Number,
+    string Stem,
+    string Marked,
+    string JudgeCorrect,
+    string JudgeDefensible,
+    bool Accurate,
+    bool CitationsValid,
+    bool Unambiguous,
+    string? Reason);
 
 /// <param name="Stem">Model text, or null when nothing was generated.</param>
 /// <param name="Detail">Fixed text written by this suite.</param>

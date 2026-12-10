@@ -24,7 +24,9 @@ public static class QuestionGrades
         var citationsValid = citedPassageIds.Count > 0
             && citedPassageIds.All(id => existingPassageIds.Contains(id)
                 && verdict.PassageSupports.TryGetValue(id, out var supports) && supports);
-        var unambiguous = verdict.CorrectOptionIndexes.Count <= 1;
+        // The union, so two correct options on the cited passages alone still fail, and so does a second option that
+        // only an uncited related passage makes defensible.
+        var unambiguous = verdict.CorrectOptionIndexes.Union(verdict.DefensibleOptionIndexes).Count() <= 1;
         return new QuestionGrade(accurate, citationsValid, unambiguous);
     }
 }

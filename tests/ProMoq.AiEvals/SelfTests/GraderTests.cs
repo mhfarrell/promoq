@@ -12,8 +12,8 @@ public class GraderTests
     private static readonly long[] Cited = [11, 12];
     private static readonly HashSet<long> BothExist = [11, 12];
 
-    private static JudgeVerdict Verdict(int[] correct, bool support11 = true, bool support12 = true) =>
-        new(true, correct, new Dictionary<long, bool> { [11] = support11, [12] = support12 }, "none");
+    private static JudgeVerdict Verdict(int[] correct, bool support11 = true, bool support12 = true, int[]? defensible = null) =>
+        new(true, correct, defensible ?? correct, new Dictionary<long, bool> { [11] = support11, [12] = support12 }, "none");
 
     [Fact]
     public void Grade_AllGood_Passes() =>
@@ -35,6 +35,30 @@ public class GraderTests
         grade.Unambiguous.Should().BeFalse();
         grade.Accurate.Should().BeTrue();
     }
+
+    [Fact]
+    public void Grade_TwoCited_Ambiguous()
+    {
+        // A and B correct on the cited passages alone, even though defensible lists only A.
+        var grade = QuestionGrades.Grade(0, Cited, BothExist, Verdict([0, 1], defensible: [0]));
+
+        grade.Unambiguous.Should().BeFalse();
+        grade.Accurate.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Grade_ContextOption_Ambiguous()
+    {
+        // Only A on the cited passages, but an uncited related passage makes C defensible too.
+        var grade = QuestionGrades.Grade(0, Cited, BothExist, Verdict([0], defensible: [0, 2]));
+
+        grade.Unambiguous.Should().BeFalse();
+        grade.Accurate.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Grade_SameSingle_Unambiguous() =>
+        QuestionGrades.Grade(0, Cited, BothExist, Verdict([0], defensible: [0])).Unambiguous.Should().BeTrue();
 
     [Fact]
     public void Grade_MissingPassage_Invalid() =>

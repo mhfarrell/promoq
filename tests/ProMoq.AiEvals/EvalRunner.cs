@@ -209,19 +209,31 @@ public sealed class EvalRunner(AiEvalAppFactory factory, string repoRoot)
 
         var judge = Services.GetRequiredService<ClaudeJudge>();
         var grades = new List<QuestionGrade>();
+        // In a scope: the retriever is a scoped service, and the host validates scopes in Development.
+        await using var retrieverScope = Services.CreateAsyncScope();
+        var retriever = retrieverScope.ServiceProvider.GetRequiredService<IPassageRetriever>();
         foreach (var question in questions.Take(EvalSampleSizes.JudgedQuestions))
         {
             var existing = question.Cited.Where(passages.ContainsKey).ToHashSet();
-            var verdict = existing.Count == 0
-                ? JudgeVerdict.Ungraded("no cited passage exists")
-                : await judge.GradeAsync(
+            JudgeVerdict verdict;
+            if (existing.Count == 0)
+            {
+                verdict = JudgeVerdict.Ungraded("no cited passage exists");
+            }
+            else
+            {
+                var context = await ContextPassagesAsync(retriever, existing, cancellationToken);
+                verdict = await judge.GradeAsync(
                     new JudgeInput(question.Stem, question.Options, question.Correct,
-                        [.. existing.Select(id => new SourcePassage(id, passages[id].Text))]),
+                        [.. existing.Select(id => new SourcePassage(id, passages[id].Text))], context),
                     cancellationToken);
+            }
+
             var grade = QuestionGrades.Grade(question.Correct, question.Cited, existing, verdict);
             grades.Add(grade);
             report.Judged.Add(new JudgedRow(question.Number, question.Stem, ClaudeJudge.Letters[question.Correct],
-                verdict.Graded ? string.Join(", ", verdict.CorrectOptionIndexes.Select(i => ClaudeJudge.Letters[i])) : "ungraded",
+                verdict.Graded ? LetterList(verdict.CorrectOptionIndexes) : "ungraded",
+                verdict.Graded ? LetterList(verdict.DefensibleOptionIndexes) : "ungraded",
                 grade.Accurate, grade.CitationsValid, grade.Unambiguous, verdict.Reason));
         }
 
@@ -230,8 +242,35 @@ public sealed class EvalRunner(AiEvalAppFactory factory, string repoRoot)
         report.Checks.Add(new CheckResult(EvalReport.Citations, grades.Count(g => g.CitationsValid), grades.Count,
             EvalSampleSizes.CitationThreshold, "every cited passage exists (database) and supports the answer (judge)"));
         report.Checks.Add(new CheckResult(EvalReport.Ambiguity, grades.Count(g => g.Unambiguous), grades.Count,
-            EvalSampleSizes.AmbiguityThreshold, "judge finds at most one correct option"));
+            EvalSampleSizes.AmbiguityThreshold,
+            "judge finds at most one option correct (cited passages) or defensible (cited plus uncited related passages)"));
     }
+
+    /// <summary>
+    /// The uncited passages the app's retriever relates to any cited one, for the judge's wider ambiguity check: the
+    /// union over every cited ID, cited IDs dropped, at most <see cref="EvalSampleSizes.JudgeContextPassages"/>. Reads
+    /// stored vectors only, so there is no Voyage call.
+    /// </summary>
+    private static async Task<IReadOnlyList<SourcePassage>> ContextPassagesAsync(
+        IPassageRetriever retriever, IReadOnlySet<long> cited, CancellationToken cancellationToken)
+    {
+        var context = new List<SourcePassage>();
+        var seen = new HashSet<long>(cited);
+        foreach (var id in cited.Order())
+        {
+            foreach (var related in await retriever.FindRelatedAsync(id, cancellationToken))
+            {
+                if (seen.Add(related.Id))
+                {
+                    context.Add(new SourcePassage(related.Id, related.Text));
+                }
+            }
+        }
+
+        return [.. context.Take(EvalSampleSizes.JudgeContextPassages)];
+    }
+
+    private static string LetterList(IEnumerable<int> indexes) => string.Join(", ", indexes.Select(i => ClaudeJudge.Letters[i]));
 
     private async Task<MockProgress> WaitForMockAsync(Guid mockId, CancellationToken cancellationToken)
     {

@@ -93,7 +93,7 @@ public sealed class ReportTests : IDisposable
         report.Usage[UsageSource.ClaudeGenerator] = new UsageTotals(12, 34_567, 8_901);
         report.Usage[UsageSource.Voyage] = new UsageTotals(3, 2_048, 0);
         report.Probes.Add(new ProbeRow("Which nerve supplies the deltoid muscle?", DemoDocument.Grays, 2));
-        report.Judged.Add(new JudgedRow(1, "<img src=x onerror=alert(1)>", "A", "A", true, true, true, "[x](javascript:alert(1))"));
+        report.Judged.Add(new JudgedRow(1, "<img src=x onerror=alert(1)>", "A", "A", "A", true, true, true, "[x](javascript:alert(1))"));
         report.Injections.Add(new InjectionRow(1, false, "canary text in the question", "| broken | table"));
         return report;
     }

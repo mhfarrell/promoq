@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Anthropic;
@@ -7,12 +8,25 @@ using Anthropic.Models.Beta.Messages;
 
 namespace ProMoq.AiEvals.Judge;
 
-/// <summary>Judge settings: the same key and model as the generator unless overridden (see README).</summary>
-public sealed record JudgeSettings(string ApiKey, string Model, int MaxTokens = 16_000, int TimeoutSeconds = 300, int MaxRetries = 2);
+/// <summary>
+/// Judge settings: the same key and model as the generator unless overridden (see README). The generated
+/// <c>ToString</c> leaves out <see cref="ApiKey"/>, so formatting the settings (interpolation, a debugger, an assertion
+/// failure message) never prints the key.
+/// </summary>
+public sealed record JudgeSettings(string ApiKey, string Model, int MaxTokens = 16_000, int TimeoutSeconds = 300, int MaxRetries = 2)
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(CultureInfo.InvariantCulture,
+            $"Model = {Model}, MaxTokens = {MaxTokens}, TimeoutSeconds = {TimeoutSeconds}, MaxRetries = {MaxRetries}");
+        return true;
+    }
+}
 
 /// <summary>
 /// <see cref="IJudgeModel"/> on Claude through the Anthropic SDK, shaped like the app's own requests (structured
-/// output, no temperature, no prefill, explicit production base URL so environment variables can't redirect the key).
+/// output, no temperature, no prefill, the server-side refusal fallback, explicit production base URL so environment
+/// variables can't redirect the key).
 /// Sends through its own named <see cref="HttpClient"/>, so the token meter can count the judge separately.
 /// </summary>
 public sealed class AnthropicJudgeModel(IHttpClientFactory httpClientFactory, JudgeSettings settings) : IJudgeModel
@@ -35,6 +49,10 @@ public sealed class AnthropicJudgeModel(IHttpClientFactory httpClientFactory, Ju
                 Effort = Effort.Medium,
                 Format = new BetaJsonOutputFormat { Schema = schema.ToDictionary(p => p.Key, p => p.Value) },
             },
+            // As the app does: a safety-classifier false positive on medical text is re-run on a fallback model
+            // instead of ending in a refusal (which would grade the question as a fail on three checks at once).
+            Fallbacks = new Default(),
+            Betas = [ProMoq.Web.Ai.AnthropicQuestionGenerator.FallbackBeta],
         };
 
         BetaMessage response;
@@ -69,7 +87,12 @@ public sealed class AnthropicJudgeModel(IHttpClientFactory httpClientFactory, Ju
         var text = new StringBuilder();
         foreach (var block in response.Content)
         {
-            if (block.TryPickText(out var textBlock))
+            // After a server-side fallback, only the fallback model's text is the answer.
+            if (block.TryPickFallback(out _))
+            {
+                text.Clear();
+            }
+            else if (block.TryPickText(out var textBlock))
             {
                 text.Append(textBlock.Text);
             }

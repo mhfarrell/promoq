@@ -14,6 +14,12 @@ public static class EvalSampleSizes
     /// <summary>Passing questions sent to the judge (accuracy, citation validity, ambiguity). At most the passed count.</summary>
     public const int JudgedQuestions = 5;
 
+    /// <summary>
+    /// Most uncited related passages (from the app's retriever, a database read only) shown to the judge per question
+    /// for the wider ambiguity check.
+    /// </summary>
+    public const int JudgeContextPassages = 8;
+
     /// <summary>How many nearest passages a retrieval probe may look at for its expected passage.</summary>
     public const int RetrievalTopK = 5;
 

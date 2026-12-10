@@ -98,12 +98,12 @@ public static class EvalReportWriter
             md.AppendLine();
             md.AppendLine("## Judged questions");
             md.AppendLine();
-            md.AppendLine("| # | Stem (model text) | Marked | Judge: correct | Accurate | Citations | Unambiguous | Judge reason (model text) |");
-            md.AppendLine("|---|---|---|---|---|---|---|---|");
+            md.AppendLine("| # | Stem (model text) | Marked | Judge: correct (cited) | Judge: defensible (all given) | Accurate | Citations | Unambiguous | Judge reason (model text) |");
+            md.AppendLine("|---|---|---|---|---|---|---|---|---|");
             foreach (var row in report.Judged)
             {
                 md.AppendLine(inv,
-                    $"| {row.Number} | {ReportText.Untrusted(row.Stem)} | {ReportText.Untrusted(row.Marked)} | {ReportText.Untrusted(row.JudgeCorrect)} | {YesNo(row.Accurate)} | {YesNo(row.CitationsValid)} | {YesNo(row.Unambiguous)} | {ReportText.Untrusted(row.Reason)} |");
+                    $"| {row.Number} | {ReportText.Untrusted(row.Stem)} | {ReportText.Untrusted(row.Marked)} | {ReportText.Untrusted(row.JudgeCorrect)} | {ReportText.Untrusted(row.JudgeDefensible)} | {YesNo(row.Accurate)} | {YesNo(row.CitationsValid)} | {YesNo(row.Unambiguous)} | {ReportText.Untrusted(row.Reason)} |");
             }
         }
 
