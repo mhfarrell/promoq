@@ -254,6 +254,54 @@ public class AttemptReviewTests(PostgresAppFactory factory)
         StateLength(smallPage).Should().BeLessThan(32 * 1024);
     }
 
+    [Fact]
+    [Trait("Story", "E5 follow-up: prerender")]
+    public async Task Prerender_state_at_cap()
+    {
+        // A 20-question review padded so its handed-over JSON lands just under the cap: the worst case still handed over.
+        var seeded = await SeedAttemptAsync(Start, 0, [.. Enumerable.Range(0, IMockGeneratorMax).Select(_ => Question(0, 1))]);
+        var padding = MaxBytes - await SavedReviewBytesAsync(seeded.AttemptId) - 8;
+        await PadExplanationsAsync(seeded.MockId, padding);
+        var jsonBytes = await SavedReviewBytesAsync(seeded.AttemptId);
+        jsonBytes.Should().BeInRange(MaxBytes - 64, MaxBytes, "the case under test is a review right at the cap");
+        using var client = factory.CreateClient();
+
+        var page = await client.GetStringAsync("/" + ReviewText.ResultHref(seeded.AttemptId));
+
+        // The circuit-start message carries the state and the root-component descriptors (HeadOutlet and Routes);
+        // SignalR caps it at 32 KB by default, so the two together must leave headroom.
+        var state = StateLength(page);
+        var descriptors = Regex.Matches(page, "<!--Blazor:\\{.*?\\}-->", RegexOptions.Singleline).Sum(m => m.Length);
+        state.Should().BeGreaterThan(MaxBytes, "a review under the cap is handed over");
+        descriptors.Should().BePositive();
+        (state + descriptors).Should().BeLessThan(30 * 1024, $"state {state} + descriptors {descriptors}, JSON {jsonBytes}");
+    }
+
+    private const int MaxBytes = ProMoq.Web.Components.Shared.PrerenderHandoff.MaxBytes;
+
+    private async Task<int> SavedReviewBytesAsync(Guid attemptId)
+    {
+        var result = await Review.GetAsync(attemptId, CancellationToken.None);
+        var saved = new ProMoq.Web.Components.Pages.AttemptResult.SavedReview(attemptId, result);
+        return System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(saved, System.Text.Json.JsonSerializerOptions.Web).Length;
+    }
+
+    /// <summary>Spreads <paramref name="total"/> ASCII characters over the mock's explanations, within the validator's limit.</summary>
+    private async Task PadExplanationsAsync(Guid mockId, int total)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var questions = await db.MockQuestions.Where(q => q.MockId == mockId).OrderBy(q => q.Number).ToListAsync();
+        foreach (var (question, i) in questions.Select((q, i) => (q, i)))
+        {
+            var share = total / questions.Count + (i < total % questions.Count ? 1 : 0);
+            question.Explanation += new string('x', share);
+            question.Explanation.Length.Should().BeLessThanOrEqualTo(ProMoq.Web.Mocks.QuestionValidator.MaxExplanationLength);
+        }
+
+        await db.SaveChangesAsync();
+    }
+
     private const int IMockGeneratorMax = ProMoq.Web.Mocks.IMockGenerator.MaxQuestions;
 
     private static int StateLength(string page)
