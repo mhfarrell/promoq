@@ -118,4 +118,16 @@ All severities below are final.
 **For Matt (the trade-off, his to overturn):** on an account with no payment method and default pacing, any upload that triggers a 429 now fails at once with a reason the user can act on. The PR as written would finish small and medium uploads slowly, without the user having to change anything, but it crawls silently for hours on a large one. The 33-passage Gray's run in HANDOFF never hit a 429, so it isn't affected. If Matt prefers the crawl, the fix becomes F4's "better option" instead: stated ceilings that expire after a long quiet period, plus README text on the rate and the blocked queue.
 
 ## Outcome
-Pending: Matt's call on fail-fast versus the crawl, then the fixes and one re-check.
+- **Matt chose fail-fast** (10 Dec 2026). The fix list was applied in `119b936..90329ab` (unit tests: 610 passed; `RateLimitTests`: 5 passed).
+- **One re-check** of the fix commits, by fresh opus agents (dotnet-developer, tester and fullstack-developer):
+  - all three approved
+  - four lows, all fixed with tests in `32cea77`, with no further round (review-cycle cap):
+    - the window-expiry route now says `NoPaymentMethodSlow`, without the advice to lower the pacing (a `FailedFast` flag on the exception)
+    - BACKLOG AC2 covers that route
+    - a test for the window running out on payment-method 429s
+    - tests for the fallback to the lowest published limits
+- **Final runs:**
+  - unit tests: 613 passed
+  - integration tests: 126 of 127 passed
+  - the one failure (`AppShellTests` nav focus style) was already on dev since PR #24, and is fixed separately in PR #28
+- **Medium that changes behaviour (C1/F4/F5):** fixed, and its re-check found nothing critical, high or behaviour-changing, so no extra round was needed.
